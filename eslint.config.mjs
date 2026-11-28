@@ -17,7 +17,8 @@ const eslintConfig = defineConfig([
   // Guard 1 — Atlas token guard. Grandfathered sites live in
   // eslint-rules/color-baseline.json as exact `file:line:value` entries with a
   // six-month review deadline, so the baseline cannot rot quietly.
-  // See research/plans/00-visual-guards.md §1.
+  // Spec: ../research/plans/00-visual-guards.md §1 — OUTSIDE this repo, so a
+  // contributor browsing the tree cannot click through to it. Ask for it.
   {
     files: ["app/**/*.tsx", "components/**/*.tsx"],
     plugins: { atlas: { rules: { "no-raw-color": noRawColor } } },

@@ -3,23 +3,35 @@
  *
  * Why a custom ESLint rule and not a script: this repo ships `lint` as a hard CI
  * step and has no test runner and no build-time hook, so a rule is the only way
- * to attach colour policing to tooling that already exists. See
- * research/plans/00-visual-guards.md §1.
+ * to attach colour policing to tooling that already exists. Spec is in
+ * 00-visual-guards.md §1, which lives OUTSIDE this repo (../research/plans/)
+ * and is therefore not viewable by a contributor browsing the tree — ask for it.
  *
  * Scope is every string and template literal in a registered file — NOT just JSX
  * attributes. That widening is deliberate: `LightStudy.tsx:75` holds its whole
  * daylight ramp in a `const` template literal that never touches JSX, and
  * Appendix B requires it be flagged on day one. An attribute-scoped rule saw
- * 22 of the tree's 32 hex sites and was green while doing so.
+ * 22 of the tree's 33 hexes and was green while doing so.
  *
- * Two exemptions, both named rather than incidental:
- *   - the `v("--token", "#fallback")` family, which reads a CSS custom property
- *     and only paints the hex when that property resolves to "" (as it does
- *     during SSR, before the stylesheet is in scope);
- *   - `#fff` / `#000`, which are not Atlas palette colours but the two
- *     structural neutrals SVG markers and mix-blend cursors are built on.
- * Each has a test in eslint-rules/no-raw-color.test.mjs. An exemption with no
- * test is a blind spot waiting to be discovered the hard way.
+ * ONE exemption, and it is structural:
+ *   the `v("--token", "#fallback")` family, which reads a CSS custom property
+ *   and only paints the hex when that property resolves to "" (as it does
+ *   during SSR, before the stylesheet is in scope). Removing the fallback
+ *   would leave HeroScene's 3D scene with no colour on first paint.
+ *
+ * There is deliberately NO exemption for `#fff` / `#000`. An earlier version
+ * had one, reasoning that they are structural neutrals rather than palette
+ * members. That was backwards: `DemoSvgMap.tsx:300` is `fill={hot ? "#fff" :
+ * "var(--paper)"}` and is the only `#fff` in the entire tree, so the exemption
+ * didn't describe a class of real cases — it described exactly one site, and
+ * that site is one of the two Appendix B requires to fail on day one. The
+ * exemption existed solely to suppress a spec-mandated failure, which is the
+ * failure mode this whole guard is here to prevent. If a genuine `#000`
+ * shadow case ever appears, baseline it with a justification rather than
+ * pre-authorising it on a guess.
+ *
+ * The exemption has a test in eslint-rules/no-raw-color.test.mjs. An exemption
+ * with no test is a blind spot waiting to be discovered the hard way.
  *
  * `app/globals.css` is excluded by the registration glob and is not parsed by
  * ESLint at all, so the token block is untouched by construction.
@@ -31,9 +43,6 @@ import path from "node:path";
 // is almost never the whole string. `text-[#b3321f]` is the canonical site here.
 const HEX = /#[0-9a-fA-F]{3,8}\b/g;
 const BASELINE_PATH = path.join(process.cwd(), "eslint-rules", "color-baseline.json");
-
-/** Structural neutrals, not palette members. */
-const NEUTRALS = new Set(["#fff", "#ffffff", "#000", "#000000"]);
 
 let baselineCache;
 
@@ -145,7 +154,6 @@ const noRawColorRule = {
         const hex = match[0];
         const key = `${rel}:${line}:${hex}`;
 
-        if (NEUTRALS.has(hex.toLowerCase())) continue;
         if (entries.has(key)) continue;
         if (isCssVarFallback(node)) continue;
 
