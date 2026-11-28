@@ -8,6 +8,12 @@
  * fails — which is the point, because the exemption is the only place this
  * rule can be wrong without looking wrong.
  *
+ * Runs at severity "warn", matching how eslint.config.mjs currently registers
+ * the rule, so a message appearing here means a message appears in CI. Do not
+ * raise this to "error" to make the tests feel stricter: the point is that the
+ * rule FIRES, and it fires identically at either severity. Raising it here
+ * would make the suite green while the real config was still warming up.
+ *
  * Run: node eslint-rules/no-raw-color.test.mjs
  */
 import { Linter } from "eslint";
@@ -18,7 +24,7 @@ const linter = new Linter({ configType: "flat" });
 function run(code) {
   return linter.verify(code, {
     plugins: { atlas: { rules: { "no-raw-color": noRawColor } } },
-    rules: { "atlas/no-raw-color": "error" },
+    rules: { "atlas/no-raw-color": "warn" },
     languageOptions: { ecmaVersion: "latest", sourceType: "module", parserOptions: { ecmaFeatures: { jsx: true } } },
   });
 }
