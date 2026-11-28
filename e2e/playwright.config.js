@@ -31,6 +31,30 @@ export default defineConfig({
   timeout: 60_000,
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
+  // Playwright owns the server's lifetime. A server started by a workflow step
+  // dies when that step ends on GitHub Actions: the runner terminates the job's
+  // descendants, regardless of Start-Process -NoNewWindow or any other start
+  // mechanism. Measured on run 46177040591 — the server was serving at
+  // 18:43:31 and 558 requests had already failed with ERR_CONNECTION_REFUSED by
+  // 18:44:02. Verified locally that -NoNewWindow survives a shell exit, so the
+  // kill is the runner's job object, not the console.
+  //
+  // Handing the server to the test process removes the boundary entirely: it
+  // starts before the first test, is waited on, and is killed when the suite
+  // ends. There is no step in between to have its descendants reaped.
+  webServer: {
+    // npm resolves `next` from the repo root's node_modules, so cwd points at
+    // the app, not at e2e/ where this config file lives.
+    command: 'npm start',
+    cwd: '..',
+    port: 3000,
+    stdout: 'pipe',
+    stderr: 'pipe',
+    // Locally: reuse a server you already have on 3000. In CI: never — a reused
+    // server is one you did not build from this checkout, and a screenshot
+    // compared against the wrong server reads as "the design changed".
+    reuseExistingServer: !process.env.CI,
+  },
   use: {
     baseURL: 'http://localhost:3000',
     trace: 'on-first-retry',
