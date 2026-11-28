@@ -63,10 +63,25 @@ for (const p of routes) {
     });
     await page.waitForLoadState('networkidle');
 
-    // ScrollTrigger's `.reveal` pattern fades sections in on scroll, so an
-    // idle viewport page can screenshot half-visible content. Scroll to the
-    // bottom and back to the top so every trigger has fired, then let the
-    // animation settle before capturing.
+    // The scroll sweep positions the page. It is not reveal coverage, and it
+    // does not need to be.
+    //
+    // Reveal.tsx is a plain IntersectionObserver (threshold 0.2) that
+    // disconnects on first intersect. Stepping one viewport at a time does not
+    // satisfy it for every section, so on /en/ 13 of 20 .reveal elements are
+    // still opacity 0 after the sweep on Desktop Chrome, and 20 of 20 on Pixel
+    // 7. Those numbers are measurements, not an estimate — and they do not
+    // matter, because of what the assertion below actually compares.
+    //
+    // toHaveScreenshot here has no fullPage option, so it is a viewport capture
+    // (Playwright's default; there is no other mode to fall back to). On /en/
+    // the compared band is 720px desktop and 839px Pixel 7 of a 39,938px
+    // document — 1.8% and 2.1%. Zero of the 20 .reveal elements on either device
+    // overlap that band, so a section the sweep could not reach cannot appear
+    // in the diff. A future route where a .reveal sits inside the first
+    // viewport and stays hidden would make that a real gap; that is a coverage
+    // question to answer per route, not something a page-wide sweep fixes.
+    //
     // app/globals.css:83 sets `html { scroll-behavior: smooth }`. Playwright's
     // screenshot capture freezes CSS *animations* but not smooth scrolling, so a
     // `scrollTo(0, 0)` issued after the sweep is still animating when the shutter

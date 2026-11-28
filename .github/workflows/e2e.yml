@@ -12,7 +12,7 @@ jobs:
   build-and-test:
     name: Lint, type-check, build and E2E (local production build)
     if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     # No BASE_URL here on purpose. This job builds and starts the app locally,
     # and the e2e step names its config (playwright.config.js), which pins
     # localhost itself. Leaving the variable in place would be a second copy of
@@ -45,9 +45,32 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Start production server
+        # windows-latest's default shell is pwsh, where `npm start &` does not
+        # background a process the step can walk away from — pwsh reaps the job's
+        # child when the step's pipeline ends, and the runner then kills it. So
+        # the server is started with Start-Process, which detaches it, and the
+        # PID is captured into $env:SERVER_PID for the teardown step below.
+        # npm is a .cmd shim, so Start-Process needs the whole tree: killing the
+        # npm wrapper alone leaves node listening on 3000.
+        shell: pwsh
         run: |
-          npm start &
+          $p = Start-Process -FilePath "npm" -ArgumentList "start" -PassThru -NoNewWindow
+          Write-Host "SERVER_PID=$($p.Id)"
+          Write-Output "SERVER_PID=$($p.Id)" | Out-File -FilePath $env:GITHUB_ENV -Append
           npx --yes wait-on@8 --timeout 60000 http://localhost:3000/en
+      - name: Stop production server
+        # Detached, so the runner will not reap it. Kill the whole tree; waiting
+        # is bounded because the process is gone or unkillable either way, and
+        # leaving the log line is what makes an orphan visible when it recurs.
+        if: always()
+        shell: pwsh
+        run: |
+          $serverPid = $env:SERVER_PID
+          if (-not $serverPid) { Write-Host "SERVER_PID unset: nothing to stop"; exit 0 }
+          Get-CimInstance Win32_Process -Filter "ParentProcessId=$serverPid" |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Stop-Process -Id $serverPid -Force -ErrorAction SilentlyContinue
+          Write-Host "Stopped server tree rooted at PID $serverPid"
       # The local suite, named explicitly. `build-and-test` builds and starts the
       # app two steps below, so it MUST test that build — including Guard 4's
       # baselines, which were recorded from it and can only be compared to it.
