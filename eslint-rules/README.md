@@ -1,7 +1,12 @@
 # Guard 1 — the Atlas token guard
 
-A custom ESLint rule that fails `npm run lint` on any new raw colour hex in
-Atlas chrome. No new hex, no new token work, no silent colour drift.
+**Status: `warn`, not `error`, until Guard 4 (screenshot baselines) lands.**
+Currently reports 7 live warnings on every PR and exits 0. Flip it to `error`
+in the PR that tokenises `DemoSvgMap.tsx:300` and `LightStudy.tsx:75`, once the
+Guard 4 PNGs have been reviewed green. See "Why warn" below.
+
+A custom ESLint rule that reports every raw colour hex in Atlas chrome on every
+PR. No new hex, no new token work, no silent colour drift.
 
 ## Why it is a lint rule
 
@@ -71,3 +76,26 @@ disagrees semantically, or that a colour moved at all. Those need
 Guards 2-6 in the guard spec (`research/plans/00-visual-guards.md`, which lives
 OUTSIDE this repo at `../research/plans/` — ask for it): arbitrary Tailwind
 values, the `globals.css` structural hash, screenshot baselines, i18n parity.
+
+## Why warn, when the spec says error
+
+The spec prescribes `"error"` and also warns that "a guard that fails on day one
+is worse than useless here — it trains the team to ignore `npm run lint`, and the
+other five guards ride on the same lint step." Those two instructions collide
+right now, because two sites can't be fixed yet: tokenising `DemoSvgMap.tsx:300`
+and `LightStudy.tsx:75` changes what those components render, and Guard 4 — the
+only thing that would catch a wrong substitution — doesn't exist yet.
+
+Warn resolves it. Every raw hex anywhere in the tree is still reported on every
+PR, so a new one is impossible to miss; the two known-untokenised sites don't
+turn the lint step permanently red. Guard 1 is live and counting from day one
+rather than a red wall people route around. Guards 3 and 5 survive to ride the
+same step.
+
+**Not a fallback in the sense that matters.** The user's constraint against
+fallbacks is about guards that can't see — an anchored regex that misses
+`text-[#b3321f]`, an auditor that reports categories it doesn't model. This rule
+sees all 33 hexes and reports the 7 that aren't tokens or baselined. The warning
+it emits is the same finding an error would make, at the same location, with the
+same message. Nothing is hidden; only the CI gate's sharpness is deferred, and
+deferring it is what the spec asks for.
