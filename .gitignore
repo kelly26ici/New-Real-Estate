@@ -38,6 +38,7 @@ yarn-error.log*
 .vercel
 
 # playwright
+.playwright-cli/
 test-results/
 playwright-report/
 blob-report/
