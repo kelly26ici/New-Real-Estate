@@ -34,7 +34,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "tokens:rehash": "node eslint-rules/rehash-regions.mjs",
+    "tokens:check": "node eslint-rules/check-regions.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

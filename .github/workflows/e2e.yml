@@ -27,6 +27,11 @@ jobs:
 
       - name: Install app dependencies
         run: npm ci
+      # Guard 3 runs before the build: it is pure file hashing and answers in
+      # under a second, so a broken token costs seconds of CI rather than a full
+      # Next.js build.
+      - name: Atlas design-token and component-class guard
+        run: npm run tokens:check
       - name: Lint
         run: npm run lint
       - name: Build

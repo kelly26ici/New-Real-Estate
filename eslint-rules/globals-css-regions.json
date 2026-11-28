@@ -1,0 +1,90 @@
+{
+  "_about": "Guard 3 — line-ranged structural hash of app/globals.css. Treats the file as read-never-rewritten while still allowing appends: adding a component class below line 279 changes no digest, editing a frozen region does.",
+  "_file": "app/globals.css",
+  "_verifiedLines": 283,
+  "_whyNotWholeFile": "A whole-file hash would block the legitimate growth path. Atlas is expected to gain new component classes at the bottom of this file; a digest over all 283 lines turns every append into a failing CI run that a reviewer must hand-verify. Hashing only the regions means an append passes silently (correct — nothing identity-bearing moved) and a token edit fails naming the region (correct — that needs a review).",
+  "_whyRanges": "Region digests name WHICH invariant broke — `btn` vs `tokens-light` — instead of 'globals.css changed, go read the diff'.",
+  "_caution": "Line numbers shift whenever a line is INSERTED OR REMOVED above a region. Every range below was re-verified against the file in the PR that landed this guard, as the spec requires. `npm run tokens:rehash` cannot detect a shifted range: it re-hashes whatever text now occupies those lines, so a shifted range silently hashes the wrong block and still passes. Verify the boundaries by eye after any insert, or run `node eslint-rules/check-regions.mjs` which reports what each region actually starts with.",
+  "_whyStartAndEndAnchors": "Each region declares BOTH where it starts (the selector opening it) and what the line AFTER it must be (`next`). Checking only the start is not enough: when a line is inserted above a block, the start moves and the END absorbs the following block's opening line. `btn` then hashes `.btn-sm`, `btn-sm` hashes `.icon-btn {`, and every digest stays internally consistent — CI green, three regions protecting the wrong code. The `next` field is what catches that, and it is the reason this manifest was rebuilt by hand rather than by shifting numbers.",
+  "_notHashed": "Motion and keyframes are excluded on purpose. .reveal, .draw, @keyframes draw, .img-hover, .theme-fade, .nightfall, .contour and .marquee are the most commonly edited blocks here — GSAP/ScrollTrigger tuning — and freezing them generates constant friction for no identity benefit. Add them later if drift actually appears.",
+  "_deviationsFromSpec": "The ranges differ from 00-visual-guards.md §3's illustrative list in four places, each verified by eye against the file as that spec requires. In every case the deviation EXTENDS a region, so the guard protects more, not less: tokens-light ends at 28 rather than 27 (line 28 is the block's closing brace — the spec's own tokens-dark 30-50 includes its closing brace, so the two were inconsistent with each other and this makes them agree); fonts ends at 61 rather than 62 (62 is blank); theme-map ends at 79 rather than 78 (79 is the closing brace); field ends at 191 rather than 190 (the spec's 190 stops one line before html[lang=\"ar\"] .label, leaving the Arabic label override outside a region whose own label claims it is covered); chip ends at 201 rather than 199 (the spec's 199 covers only the base rule and omits .chip:hover and the aria-pressed active state — the two lines that actually change appearance on the main search-facet control).",
+  "regions": {
+    "tokens-light": {
+      "start": 8,
+      "end": 28,
+      "next": "",
+      "label": ":root light token block",
+      "why": "The Atlas light palette. Every colour the buyer-facing site paints with is defined here."
+    },
+    "tokens-dark": {
+      "start": 30,
+      "end": 50,
+      "next": "",
+      "label": ":root[data-theme=\"dark\"] token block",
+      "why": "The dark theme is not a derivative of light; it is its own palette and can drift independently."
+    },
+    "fonts": {
+      "start": 52,
+      "end": 61,
+      "next": "",
+      "label": "--f-display/--f-sans/--f-mono plus html[lang=\"ar\"] overrides",
+      "why": "Fraunces/Manrope/Geist Mono in Latin script, Noto Naskh and IBM Plex Arabic in Arabic. A font swap here silently changes every heading in both scripts — this is the second-highest-risk region after the tokens, because Arabic typography cannot be caught by a colour rule."
+    },
+    "theme-map": {
+      "start": 63,
+      "end": 79,
+      "next": "",
+      "label": "@theme inline — the Tailwind colour bridge",
+      "why": "Maps the CSS custom properties onto Tailwind's utilities. If this drifts from tokens-light, `bg-copper` stops meaning `--copper` and the Tailwind classes quietly render a different colour than the components using the raw variable."
+    },
+    "annot": {
+      "start": 119,
+      "end": 129,
+      "next": ".numeral {",
+      "label": ".annot, html[lang=\"ar\"] .annot, .annot-ar-ok",
+      "why": "The mono uppercase micro-label that appears on nearly every section. Its Arabic override is one of the few places script direction is handled at the type level."
+    },
+    "btn": {
+      "start": 154,
+      "end": 168,
+      "next": ".btn-sm {",
+      "label": ".btn and its variants",
+      "why": "44px min-height, 1px ink border, uppercase tracking. This is the Atlas button vocabulary; a height or padding change here re-shapes the entire site."
+    },
+    "btn-sm": {
+      "start": 169,
+      "end": 169,
+      "next": ".icon-btn {",
+      "label": ".btn-sm",
+      "why": "Hashed separately from .btn on purpose: it is the one button variant that is routinely adjusted for dense UI, and separating it means a .btn-sm tweak does not fail the whole button region."
+    },
+    "icon-btn": {
+      "start": 170,
+      "end": 178,
+      "next": ".field {",
+      "label": ".icon-btn, hover, aria-pressed, -sm",
+      "why": "The 44px square map/layout toggle group. Shares the .btn border language but is a distinct control."
+    },
+    "field": {
+      "start": 179,
+      "end": 191,
+      "next": ".err {",
+      "label": ".field, focus, aria-invalid, select/textarea, RTL override",
+      "why": "46px, font-size 16px to stop iOS zoom, border-radius 0. The RTL background-position override at 189 is the only place RTL layout is expressed in CSS here."
+    },
+    "err": {
+      "start": 192,
+      "end": 193,
+      "next": "",
+      "label": ".err and its dark-theme variant",
+      "why": "Form error colour. Small, but it is the one region where Guard 1's seven baselined #b3321f sites point — tokenising them must not silently move this colour."
+    },
+    "chip": {
+      "start": 195,
+      "end": 201,
+      "next": "",
+      "label": ".chip",
+      "why": "Search and filter chips, 34px. The main search-facet control on the properties page."
+    }
+  }
+}

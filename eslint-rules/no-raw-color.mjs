@@ -38,6 +38,45 @@
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+/**
+ * Where the Atlas tokens live, read from Guard 3's manifest.
+ *
+ * This rule tells contributors "look in app/globals.css for the token", and the
+ * line numbers in that sentence have to be right or the advice is worse than
+ * none. The manifest is the file that has to keep those boundaries accurate
+ * anyway (its whole job is detecting when they move), so reading them from here
+ * removes the second copy that would drift.
+ *
+ * If the manifest is missing or unreadable the rule still runs — it just falls
+ * back to naming the file without line numbers, because an unreadable manifest
+ * must not become a lint crash.
+ */
+function tokenRegionLabels() {
+  const empty = {
+    tokens: "app/globals.css (see eslint-rules/globals-css-regions.json for ranges)",
+    errRegion: ".err",
+    errRange: "192-193",
+  };
+  try {
+    const manifest = JSON.parse(readFileSync(path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), "eslint-rules", "globals-css-regions.json"), "utf8"));
+    const light = manifest.regions?.["tokens-light"];
+    const dark = manifest.regions?.["tokens-dark"];
+    const err = manifest.regions?.err;
+    if (!light || !dark || !err) return empty;
+    const tokens = `app/globals.css:${light.start}-${light.end} (and the dark twins at :${dark.start}-${dark.end})`;
+    // The manifest's label is prose ("`.err` and its dark-theme variant"), and
+    // this slot is inside backticks in the message — so it needs the selector,
+    // not the sentence. Take the first `.selector` token if there is one.
+    const selector = err.label.match(/^\.[A-Za-z0-9_-]+/);
+    return { tokens, errRegion: selector ? selector[0] : ".err", errRange: `${err.start}-${err.end}` };
+  } catch {
+    return empty;
+  }
+}
+
+const TOKEN_REGION_LABELS = tokenRegionLabels();
 
 // Unanchored: Atlas writes colour inside Tailwind arbitrary values, so the hex
 // is almost never the whole string. `text-[#b3321f]` is the canonical site here.
@@ -138,7 +177,11 @@ const noRawColorRule = {
     messages: {
       expiredBaseline: "{{ reason }}",
       brokenBaseline: "{{ reason }}",
-      rawColor: "Raw colour {{ value }} at {{ location }} is not an Atlas token. Atlas colours are custom properties in app/globals.css:8-26 (and the dark twins at :30-48); `.err` already exists at globals.css:192-193 and `#b3321f` is that class's value verbatim. Either use the token, or — if this is a new grandfathered site — add it to eslint-rules/color-baseline.json with a one-line justification in the PR.",
+      // The line ranges are read from the Guard 3 manifest rather than typed
+      // here. The token blocks are the thing that guard freezes, so it is the
+      // one file that knows where they are; duplicating the numbers in this
+      // message is how a pointer ends up naming lines that are no longer tokens.
+      rawColor: "Raw colour {{ value }} at {{ location }} is not an Atlas token. Atlas colours are custom properties in {{ tokens }}; `{{ errRegion }}` already exists at globals.css:{{ errRange }} and `#b3321f` is that class's value verbatim. Either use the token, or — if this is a new grandfathered site — add it to eslint-rules/color-baseline.json with a one-line justification in the PR.",
     },
   },
 
@@ -160,7 +203,11 @@ const noRawColorRule = {
         context.report({
           node,
           messageId: "rawColor",
-          data: { value: hex, location: `${rel}:${line}` },
+          data: {
+            value: hex,
+            location: `${rel}:${line}`,
+            ...TOKEN_REGION_LABELS,
+          },
         });
       }
     };
