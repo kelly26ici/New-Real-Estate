@@ -1,9 +1,11 @@
 # Guard 1 — the Atlas token guard
 
-**Status: `warn`, not `error`, until Guard 4 (screenshot baselines) lands.**
+**Status: `warn`, not `error`, until the two spec-mandated sites are tokenised.**
 Currently reports 7 live warnings on every PR and exits 0. Flip it to `error`
-in the PR that tokenises `DemoSvgMap.tsx:300` and `LightStudy.tsx:75`, once the
-Guard 4 PNGs have been reviewed green. See "Why warn" below.
+in the PR that tokenises `DemoSvgMap.tsx:300` and `LightStudy.tsx:75`. Guard 4's
+28 baselines have landed and are the net for that change, so the reason for
+`warn` is now simply that the fix isn't written, not that there's nothing to
+verify it against. See "Why warn" below.
 
 A custom ESLint rule that reports every raw colour hex in Atlas chrome on every
 PR. No new hex, no new token work, no silent colour drift.
@@ -81,10 +83,11 @@ values, the `globals.css` structural hash, screenshot baselines, i18n parity.
 
 The spec prescribes `"error"` and also warns that "a guard that fails on day one
 is worse than useless here — it trains the team to ignore `npm run lint`, and the
-other five guards ride on the same lint step." Those two instructions collide
-right now, because two sites can't be fixed yet: tokenising `DemoSvgMap.tsx:300`
-and `LightStudy.tsx:75` changes what those components render, and Guard 4 — the
-only thing that would catch a wrong substitution — doesn't exist yet.
+other five guards ride on the same lint step." Those two instructions collided at
+the time, because tokenising `DemoSvgMap.tsx:300` and `LightStudy.tsx:75` changes
+what those components render and Guard 4 — the only thing that catches a wrong
+substitution — was not yet in the tree. It now is, which removes the blocker and
+leaves only the fix to write.
 
 Warn resolves it. Every raw hex anywhere in the tree is still reported on every
 PR, so a new one is impossible to miss; the two known-untokenised sites don't
