@@ -4,7 +4,7 @@ Three guards, all running on the same CI steps. Guard 1 is a lint rule, Guard 3
 is a standalone script, Guard 5 is a standalone script.
 
 ```
-npm run lint         # Guard 1
+npm run lint          # Guard 1
 npm run tokens:check  # Guard 3
 npm run i18n:check    # Guard 5
 ```
@@ -161,5 +161,5 @@ that Node's resolver rejects with ERR_MODULE_NOT_FOUND, so an `import()`-built
 script would report a module-resolution failure as a parity failure. Currently
 16 namespaces, 1178 English keys.
 
-Guards 2 (arbitrary Tailwind values) and 4's companion checks aren't in the tree;
-the guard spec lives outside this repo at `../research/plans/00-visual-guards.md`.
+Guard 2 (arbitrary Tailwind values) isn't in the tree; the guard spec lives
+outside this repo at `../research/plans/00-visual-guards.md`.
