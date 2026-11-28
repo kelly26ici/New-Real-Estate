@@ -58,19 +58,6 @@ jobs:
           Write-Host "SERVER_PID=$($p.Id)"
           Write-Output "SERVER_PID=$($p.Id)" | Out-File -FilePath $env:GITHUB_ENV -Append
           npx --yes wait-on@8 --timeout 60000 http://localhost:3000/en
-      - name: Stop production server
-        # Detached, so the runner will not reap it. Kill the whole tree; waiting
-        # is bounded because the process is gone or unkillable either way, and
-        # leaving the log line is what makes an orphan visible when it recurs.
-        if: always()
-        shell: pwsh
-        run: |
-          $serverPid = $env:SERVER_PID
-          if (-not $serverPid) { Write-Host "SERVER_PID unset: nothing to stop"; exit 0 }
-          Get-CimInstance Win32_Process -Filter "ParentProcessId=$serverPid" |
-            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-          Stop-Process -Id $serverPid -Force -ErrorAction SilentlyContinue
-          Write-Host "Stopped server tree rooted at PID $serverPid"
       # The local suite, named explicitly. `build-and-test` builds and starts the
       # app two steps below, so it MUST test that build — including Guard 4's
       # baselines, which were recorded from it and can only be compared to it.
@@ -81,6 +68,23 @@ jobs:
       - name: Run E2E tests
         working-directory: e2e
         run: npx playwright test --config playwright.config.js
+
+      - name: Stop production server
+        # Ordered AFTER the tests on purpose. `if: always()` runs the step, it
+        # does not move it — a teardown placed before the step it tears down for
+        # kills the server while the tests are still pending, and every request
+        # then fails with ERR_CONNECTION_REFUSED. Proven the expensive way: this
+        # step once sat between start and test, and 114 tests failed in 3s
+        # against a server that had just served a health check.
+        if: always()
+        shell: pwsh
+        run: |
+          $serverPid = $env:SERVER_PID
+          if (-not $serverPid) { Write-Host "SERVER_PID unset: nothing to stop"; exit 0 }
+          Get-CimInstance Win32_Process -Filter "ParentProcessId=$serverPid" |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Stop-Process -Id $serverPid -Force -ErrorAction SilentlyContinue
+          Write-Host "Stopped server tree rooted at PID $serverPid"
 
       - name: Upload test report
         if: always()
