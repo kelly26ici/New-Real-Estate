@@ -1,6 +1,7 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import noRawColor from "./eslint-rules/no-raw-color.mjs";
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -13,6 +14,15 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
   ]),
+  // Guard 1 — Atlas token guard. Grandfathered sites live in
+  // eslint-rules/color-baseline.json as exact `file:line:value` entries with a
+  // six-month review deadline, so the baseline cannot rot quietly.
+  // See research/plans/00-visual-guards.md §1.
+  {
+    files: ["app/**/*.tsx", "components/**/*.tsx"],
+    plugins: { atlas: { rules: { "no-raw-color": noRawColor } } },
+    rules: { "atlas/no-raw-color": "error" },
+  },
 ]);
 
 export default eslintConfig;

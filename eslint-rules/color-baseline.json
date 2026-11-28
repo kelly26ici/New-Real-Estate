@@ -1,0 +1,33 @@
+{
+  "_generated": "2026-11-28",
+  "_reviewBy": "2027-05-28",
+  "entries": [
+    "components/admin/AdminView.tsx:45:#b3321f",
+    "components/admin/AdminView.tsx:71:#b3321f",
+    "components/admin/AdminView.tsx:72:#b3321f",
+    "components/account/LoginView.tsx:99:#b3321f",
+    "components/account/LoginView.tsx:100:#b3321f",
+    "components/forms/forms.tsx:56:#b3321f",
+    "components/forms/forms.tsx:57:#b3321f",
+    "app/global-error.tsx:5:#15130f",
+    "app/global-error.tsx:8:#efeae0",
+    "app/global-error.tsx:10:#a55a28",
+    "app/global-error.tsx:12:#4d483f",
+    "app/global-error.tsx:13:#4d483f",
+    "app/global-error.tsx:17:#1f3b2d",
+    "app/global-error.tsx:17:#f1ede2",
+    "app/[lang]/opengraph-image.tsx:16:#efeae0",
+    "app/[lang]/opengraph-image.tsx:16:#15130f",
+    "app/[lang]/opengraph-image.tsx:20:#a55a28",
+    "app/[lang]/opengraph-image.tsx:23:#4d483f",
+    "app/[lang]/opengraph-image.tsx:25:#7a7467",
+    "app/[lang]/layout.tsx:45:#efeae0",
+    "app/[lang]/layout.tsx:45:#121311"
+  ],
+  "_notes": {
+    "_b3321f": "7 sites duplicating .err (globals.css:192-193) and .field[aria-invalid] (:186). Not fixed in step 0 — fixing them is a visual change that must land inside Guard 4's screenshot net. These are the sites to tokenise first after Guard 4 is green, via a --danger / --danger-dark pair.",
+    "_global-error": "The root error boundary. It must render correctly when stylesheet loading is what failed, so it cannot read CSS custom properties. Grandfathered, not tokenisable.",
+    "_opengraph": "The social card. next/og renders it server-side with no <html>, so no custom property is in scope. Same reasoning as global-error.",
+    "_layout-themecolor": "Next.js metadata themeColor. Required to be a literal by the framework contract, not an Atlas colour decision."
+  }
+}
