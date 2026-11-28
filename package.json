@@ -34,7 +34,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "i18n:check": "next typegen && node scripts/check-dict-parity.mjs",
+    "tokens:check": "node eslint-rules/check-globals-css.mjs",
+    "tokens:rehash": "node eslint-rules/check-globals-css.mjs --rehash"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

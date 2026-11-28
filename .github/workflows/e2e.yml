@@ -36,6 +36,10 @@ jobs:
         run: npm run build
       - name: Type-check
         run: npm run typecheck
+      - name: Check Atlas frozen visual regions
+        run: npm run tokens:check
+      - name: Check dictionary parity
+        run: npm run i18n:check
 
       - name: Install test dependencies
         working-directory: e2e
