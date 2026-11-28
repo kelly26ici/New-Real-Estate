@@ -13,8 +13,11 @@ jobs:
     name: Lint, type-check, build and E2E (local production build)
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    env:
-      BASE_URL: http://localhost:3000
+    # No BASE_URL here on purpose. This job builds and starts the app locally,
+    # and the e2e step names its config (playwright.config.js), which pins
+    # localhost itself. Leaving the variable in place would be a second copy of
+    # a fact the config no longer reads — harmless today, and a trap the moment
+    # someone changes one of them and not the other.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -50,9 +53,16 @@ jobs:
         run: |
           npm start &
           npx --yes wait-on@8 --timeout 60000 http://localhost:3000/en
+      # The local suite, named explicitly. `build-and-test` builds and starts the
+      # app two steps below, so it MUST test that build — including Guard 4's
+      # baselines, which were recorded from it and can only be compared to it.
+      # Naming the config is what makes that non-optional: without it this step
+      # would inherit whatever the invocation defaults to, and "whichever origin
+      # I happen to be pointed at" is not a property a screenshot comparison can
+      # survive. See e2e/playwright.config.js and .live.js.
       - name: Run E2E tests
         working-directory: e2e
-        run: npx playwright test
+        run: npx playwright test --config playwright.config.js
 
       - name: Upload test report
         if: always()
@@ -76,7 +86,13 @@ jobs:
           node-version: 20
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test
+      # The live suite: behaviour specs only. Guard 4 is absent by construction —
+      # this config declares no visual project, so the spec is not in the suite
+      # to run. The 28 baselines were recorded from a localhost build and compare
+      # against a production build on this machine; pointing them at a
+      # deployment produces diffs that mean "different server" while reading as
+      # "the design changed".
+      - run: npx playwright test --config playwright.config.live.js
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@v4

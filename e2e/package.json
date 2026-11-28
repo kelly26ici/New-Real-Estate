@@ -3,7 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "playwright test",
+    "test": "playwright test --config playwright.config.js",
+    "test:behaviour": "playwright test --config playwright.config.js --grep-invert baseline",
+    "test:baselines": "playwright test --config playwright.config.js --grep baseline",
+    "test:live": "playwright test --config playwright.config.live.js",
+    "baselines:update": "playwright test --config playwright.config.js --grep baseline --update-snapshots",
     "report": "playwright show-report"
   },
   "devDependencies": {
