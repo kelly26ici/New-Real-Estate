@@ -1,15 +1,20 @@
 /**
  * Baseline auditor — what does the tree hold, and what does the baseline say?
  *
- * Three categories, not two, because "on disk but not baselined" is two very
- * different problems: a hex the guard WILL flag, and a hex the guard exempts by
- * design (structural neutrals, `v("--token", "#fallback")` reads). Collapsing
- * them once made this tool report 11 urgent failures when only 6 were real, and
- * an auditor that cries wolf gets ignored the same way a guard that never fires
- * does. Run with `node eslint-rules/check-baseline.mjs`.
+ * Two reasons to report in buckets rather than one flat list: a hex the guard
+ * WILL flag and a hex it exempts by design (`v("--token", "#fallback")`) are
+ * different problems, and collapsing them once made this tool report 11 urgent
+ * failures when only 6 were real. An auditor that cries wolf gets ignored the
+ * same way a guard that never fires does.
  *
- * Not wired into lint: it is a deliberate, human-run audit step, reviewed as a
- * diff in the PR that touches the baseline.
+ * There is no `#fff`/`#000` exemption here. An earlier version had one and it
+ * existed only to hide `DemoSvgMap.tsx:300`, which the spec requires be
+ * flagged. This file MUST stay in step with no-raw-color.mjs or the two
+ * disagree about what will fail CI.
+ *
+ * Run with `node eslint-rules/check-baseline.mjs`. Not wired into lint: it is a
+ * deliberate, human-run audit step, reviewed as a diff in the PR that touches
+ * the baseline.
  */
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
@@ -17,10 +22,6 @@ import path from "node:path";
 const ROOT = process.cwd();
 const baseline = JSON.parse(readFileSync(path.join(ROOT, "eslint-rules", "color-baseline.json"), "utf8"));
 const entries = new Set(baseline.entries ?? []);
-
-/** Mirrors no-raw-color.mjs. A change there must be made here too, or this
- * auditor's notion of "will fail" drifts from the linter's. */
-const NEUTRALS = new Set(["#fff", "#ffffff", "#000", "#000000"]);
 
 /** True when this source position is a `v("--token", "#fallback")` fallback. */
 function isVarFallback(source, rel, line) {
@@ -74,8 +75,8 @@ for (const rel of files) {
   });
 }
 
-const willFail = hits.filter((h) => !entries.has(h.key) && !NEUTRALS.has(h.hex.toLowerCase()) && !isVarFallback(h.source, h.key, h.lineNo));
-const exemptByDesign = hits.filter((h) => !entries.has(h.key) && (NEUTRALS.has(h.hex.toLowerCase()) || isVarFallback(h.source, h.key, h.lineNo)));
+const willFail = hits.filter((h) => !entries.has(h.key) && !isVarFallback(h.source, h.key, h.lineNo));
+const exemptByDesign = hits.filter((h) => !entries.has(h.key) && isVarFallback(h.source, h.key, h.lineNo));
 const baselined = hits.filter((h) => entries.has(h.key));
 const stale = [...entries].filter((k) => !hits.some((h) => h.key === k)).sort();
 
@@ -92,7 +93,7 @@ if (willFail.length) {
   console.log("");
 }
 if (exemptByDesign.length) {
-  console.log(`EXEMPT BY DESIGN (${exemptByDesign.length}) — structural neutrals and token fallbacks, not violations:`);
+  console.log(`EXEMPT BY DESIGN (${exemptByDesign.length}) — CSS-variable fallback reads, not violations:`);
   for (const h of exemptByDesign) console.log(`  ~ ${h.key}`);
   console.log("");
 }

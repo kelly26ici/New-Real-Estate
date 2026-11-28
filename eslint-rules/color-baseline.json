@@ -25,6 +25,7 @@
     "app/[lang]/layout.tsx:45:#121311"
   ],
   "_notes": {
+    "_not-listed-on-purpose": "components/atlas/DemoSvgMap.tsx:300 (#fff, an SVG fill) and components/property/LightStudy.tsx:75 (six-stop daylight ramp) are NOT in this file. They are the two sites the spec requires fail on day one, so they are deliberate lint failures rather than grandfathering. Both get fixed after Guard 4's screenshot baselines land: DemoSvgMap via a --paper-2-equivalent token, LightStudy via a --light-ramp token owned by whoever owns that component. Do not silence them with a neutral exemption or a baseline entry — that hides exactly what this file is for.",
     "_b3321f": "7 sites duplicating .err (globals.css:192-193) and .field[aria-invalid] (:186). Not fixed in step 0 — fixing them is a visual change that must land inside Guard 4's screenshot net. These are the sites to tokenise first after Guard 4 is green, via a --danger / --danger-dark pair.",
     "_global-error": "The root error boundary. It must render correctly when stylesheet loading is what failed, so it cannot read CSS custom properties. Grandfathered, not tokenisable.",
     "_opengraph": "The social card. next/og renders it server-side with no <html>, so no custom property is in scope. Same reasoning as global-error.",

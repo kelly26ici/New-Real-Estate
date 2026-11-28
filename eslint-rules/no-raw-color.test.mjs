@@ -2,9 +2,11 @@
  * Behaviour tests for the Atlas token guard.
  *
  * A guard with no test is a guard that can silently narrow until it passes.
- * They exist to pin the two exemptions and the widening that made
- * LightStudy.tsx:75 visible; if a future edit stops reporting one of these,
- * one of these assertions fails.
+ * These pin the one structural exemption, the widening that made
+ * LightStudy.tsx:75 visible, and the two cases that must NOT be exempted.
+ * If a future edit stops reporting one of these, one of these assertions
+ * fails — which is the point, because the exemption is the only place this
+ * rule can be wrong without looking wrong.
  *
  * Run: node eslint-rules/no-raw-color.test.mjs
  */
@@ -60,12 +62,23 @@ const cases = [
     code: "const a = v(`--copper`, \"#a55a28\");",
     expectNoError: true,
   },
-  {
-    name: "structural neutral in an svg fill",
-    code: `const a = <text fill={hot ? "#fff" : "var(--paper)"} />;`,
-    expectNoError: true,
-  },
 ];
+
+// The DemoSvgMap.tsx:300 case is deliberately NOT exempted. `fill={hot ? "#fff"
+// : "var(--paper)"}` is the only `#fff` in the tree and Appendix B requires it
+// fail on day one, so an earlier version's `#fff` structural-neutral exemption
+// existed only to suppress that. If a future case makes a neutral exemption
+// worth having, it needs a real list of sites, not one guess.
+cases.push({
+  name: "NO neutral exemption — #fff in an svg fill must be flagged",
+  code: `const a = <text fill={hot ? "#fff" : "var(--paper)"} />;`,
+  expectError: "#fff",
+});
+cases.push({
+  name: "NO neutral exemption — a bare #000 must be flagged",
+  code: `const a = "box-shadow: 0 1px 2px #000";`,
+  expectError: "#000",
+});
 
 let failed = 0;
 
