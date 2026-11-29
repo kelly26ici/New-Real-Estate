@@ -169,26 +169,101 @@ test.describe('Language switch', () => {
 });
 
 test.describe('Concierge', () => {
-  test('drawer opens from the header and answers a question about the catalogue', async ({ page }) => {
+  // The survivor of a rewrite: the concierge used to be a `role="dialog"`
+  // drawer, and is now a `<aside role="complementary">` slide-over
+  // (`ConciergeSidebar.tsx`). Selectors here are roles and accessible names
+  // from the component, not class names or structure — `.err` in particular
+  // never existed in either generation, so that assertion could only ever
+  // have passed vacuously.
+
+  /** Open the sidebar and return it. The header trigger carries only
+   *  `aria-label={t.common.conciergeOpen}` ("Ask Atlas") and no text. */
+  const openConcierge = async (page) => {
+    await page.getByRole('button', { name: 'Ask Atlas' }).click();
+    const sidebar = page.getByRole('complementary', { name: 'Concierge' });
+    await expect(sidebar).toBeVisible();
+    return sidebar;
+  };
+
+  test('opens from the header, names the page it is answering about, and answers from the catalogue', async ({ page }) => {
     await page.goto('/en/properties');
     await waitForIntro(page);
 
-    await page.getByRole('button', { name: 'Ask Atlas' }).click();
-    const drawer = page.getByRole('dialog', { name: 'Concierge' });
-    await expect(drawer).toBeVisible();
-    await expect(drawer.getByLabel('Ask Atlas')).toBeVisible();
+    const sidebar = await openConcierge(page);
 
-    await drawer.getByLabel('Ask Atlas').fill('show me villas with a pool');
-    // The submit button is "Ask", not "Send" — scoped to the drawer because the
-    // header trigger is also labelled "Ask Atlas" while the question is streaming.
-    await drawer.getByRole('button', { name: 'Ask' }).click();
+    // Page context: the header chip is `routeLabel(pathname, t)`, the same
+    // function the answerer's context is built from — so a mismatch here is a
+    // second source of truth drifting, not a cosmetic bug.
+    await expect(sidebar.getByText('All listings', { exact: true })).toBeVisible();
+
+    // The composer input has a placeholder, not a label: `getByLabel` would
+    // match the header trigger instead (both read "Ask Atlas" once the
+    // question is streaming). Role + scoping is the only unnamed way in.
+    const ask = sidebar.getByRole('textbox');
+    await ask.fill('show me villas with a pool');
+    // "Ask", not "Send" — scoped to the sidebar, because the header trigger is
+    // also reachable while the question is streaming.
+    await sidebar.getByRole('button', { name: 'Ask' }).click();
 
     // The answer is grounded in real catalogue rows, so a listing the answer
     // names must exist on the site.
-    const answer = drawer.getByRole('log');
-    await expect(answer).toContainText(/matches from the catalogue/, { timeout: 15_000 });
-    await expect(answer.getByRole('link').first()).toBeVisible();
-    await expect(drawer.locator('.err')).toHaveCount(0);
+    await expect(sidebar.getByText(/matches from the catalogue/)).toBeVisible({ timeout: 15_000 });
+    await expect(sidebar.getByRole('link').filter({ hasText: /.+/ }).first()).toBeVisible();
+  });
+
+  test('the cards reach the listing, and the compare control reaches the compare tray', async ({ page }) => {
+    await page.goto('/en/properties');
+    await waitForIntro(page);
+    const sidebar = await openConcierge(page);
+
+    await sidebar.getByRole('textbox').fill('a villa with a pool');
+    await sidebar.getByRole('button', { name: 'Ask' }).click();
+    const card = sidebar.locator('article').first();
+    await expect(card).toBeVisible({ timeout: 15_000 });
+
+    // `pin_to_compare`: the same `CompareButton` every listing card uses, over
+    // the same store with the same cap of 3. A click here must reach the tray,
+    // which only works if the concierge card's id is the catalogue row's id.
+    await card.getByRole('button', { name: 'Compare' }).first().click();
+    await expect(card.getByRole('button', { name: 'In comparison' }).first()).toHaveAttribute('aria-pressed', 'true');
+    const tray = page.getByRole('region', { name: 'Compare properties' });
+    await expect(tray).toContainText('1 of 3 selected');
+
+    // Following the card navigates to the listing it names.
+    await card.getByRole('link').first().click();
+    await expect(page).toHaveURL(/\/en\/properties\/[^/]+$/);
+  });
+
+  test('the understood filters arrive as a link the listings page can read', async ({ page }) => {
+    await page.goto('/en/properties');
+    await waitForIntro(page);
+    const sidebar = await openConcierge(page);
+
+    await sidebar.getByRole('textbox').fill('a villa with a pool');
+    await sidebar.getByRole('button', { name: 'Ask' }).click();
+    await expect(sidebar.getByText(/matches from the catalogue/)).toBeVisible({ timeout: 15_000 });
+
+    // `apply_filters`: `t.common.conciergeApplyFilters`, rendered by
+    // `ConciergeFilters` as a link whose href is `serializeQuery(answer.query)`
+    // — the same vocabulary the listings page reads with `parseQuery`.
+    const apply = sidebar.getByRole('link', { name: 'See these listings' });
+    await expect(apply).toBeVisible();
+    const href = await apply.getAttribute('href');
+    expect(href).toMatch(/[?&]type=villa\b/);
+    expect(href).toMatch(/[?&]amenities=pool\b/);
+
+    // And the destination honours it: the filter is applied, not just carried.
+    await apply.click();
+    await expect(page).toHaveURL(/type=villa/);
+    await expect(page).toHaveURL(/amenities=pool/);
+    await expect(page.getByRole('button', { name: 'Clear: Villa' }).first()).toBeVisible();
+  });
+
+  test('Escape closes the sidebar', async ({ page }) => {
+    await page.goto('/en/properties');
+    const sidebar = await openConcierge(page);
+    await page.keyboard.press('Escape');
+    await expect(sidebar).toBeHidden();
   });
 });
 

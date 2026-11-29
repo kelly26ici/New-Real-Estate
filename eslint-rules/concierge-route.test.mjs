@@ -12,16 +12,33 @@
  *   npm run dev
  *   node eslint-rules/concierge-route.test.mjs
  *
+ * The base URL is overridable (`CONCIERGE_BASE=http://127.0.0.1:3010 node …`)
+ * because a hardcoded one cannot fail when port 3000 is held by a stale server
+ * from an earlier session: that server answers every check with the code it was
+ * built from, so the suite passes while proving nothing about this checkout.
+ *
  * With no server listening the failure is ECONNREFUSED, which means the server
  * is not running — not that the route is broken.
  */
-const BASE = "http://127.0.0.1:3000";
+import { register } from "node:module";
+import path from "node:path";
+import { pathToFileURL, fileURLToPath } from "node:url";
+
+register(pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), "ts-loader.mjs")));
+
+const { parseQuery } = await import("../lib/search.ts");
+
+const BASE = process.env.CONCIERGE_BASE ?? "http://127.0.0.1:3000";
 let failed = 0;
 
 /** The shape every line must carry, whichever kind it is. */
 function wellFormed(e) {
   if (e.kind === "delta") return typeof e.text === "string" && e.text.length > 0;
   if (e.kind === "cards") return Array.isArray(e.items);
+  // `serializeQuery` drops empty values, so a turn that mapped to no filters
+  // serialises to "" — the adapter turns that into no part at all. A `filters`
+  // line on the wire therefore always carries a real query, and must.
+  if (e.kind === "filters") return typeof e.query === "string" && e.query.length > 0;
   return e.kind === "end" && (e.stop === "done" || e.stop === "error") && typeof e.answerId === "string";
 }
 
@@ -79,6 +96,15 @@ async function readNdjson(res) {
   check("answer is labelled simulated", events.some((e) => e.kind === "delta" && /simulated/i.test(e.text)), JSON.stringify(events.find((e) => e.kind === "delta")));
   check("cards carry the villa filter", (events.find((e) => e.kind === "cards")?.items.length ?? 0) > 0, JSON.stringify(events.find((e) => e.kind === "cards")));
   check("every event is well formed", events.every(wellFormed), JSON.stringify(events));
+  // `apply_filters`: the understood query, before `end`, parsed by the same
+  // `parseQuery` the listings page reads — so this is the contract the visitor
+  // acts on, not one writer's private format.
+  const filters = events.find((e) => e.kind === "filters");
+  const filtersAt = kinds.indexOf("filters");
+  check("filters arrive before end", filtersAt >= 0 && filtersAt < kinds.length - 1, JSON.stringify(kinds));
+  const parsed = parseQuery(new URLSearchParams(filters?.query ?? ""));
+  check("filters carry a query the listings page can read", parsed.types?.includes("villa") === true, JSON.stringify(filters));
+  check("filters round-trip their value, not their key", parsed.amenities?.includes("pool") === true, JSON.stringify(filters));
 }
 
 {
