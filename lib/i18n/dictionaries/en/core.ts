@@ -77,6 +77,7 @@ export const common = {
   conciergeRef: "Ref.",
   conciergeSource: "Source",
   conciergeDemo: "Simulated answer",
+  conciergeApplyFilters: "See these listings",
   conciergeTrimmed: "Earlier messages were dropped to keep this answer short.",
   conciergeNetwork: "The concierge didn't answer. Check the connection and try again.",
 };

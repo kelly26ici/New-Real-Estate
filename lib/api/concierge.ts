@@ -41,6 +41,11 @@ import type { Neighborhood, Property, PropertyQuery } from "./types";
 export interface ConciergeCard {
   ref: string;
   slug: string;
+  /** The listing's store key. The compare tray and every card's compare button
+   * address a listing by `p.id`, so the concierge card carries it or its
+   * compare control cannot reach the same store. `ref` is the human label;
+   * this is the identifier. */
+  id: string;
   /** Localised so the renderer does not re-pick a language. */
   title: string;
   location: string;
@@ -67,6 +72,16 @@ export interface ConciergeInput {
   /** Prior turns, newest last. Capped by the route's validator; this module
    * answers the current message and does not depend on the history. */
   history?: ConciergeTurn[];
+  /** What the visitor is looking at: route, active filters, saved and compared
+   * listings. Registered by `useAssistantContext` and read by the adapter at
+   * send time, so it describes the page at the moment the question was asked.
+   *
+   * The local answerer ignores it — it answers from the turn's own words, and
+   * inventing a second interpretation of the page would let the two disagree.
+   * The provider path forwards it, because a model cannot see the URL. Capped
+   * by the validator for the same reason the turn is: an unbounded string
+   * reaching a provider is a cost nobody consented to. */
+  context?: string;
 }
 
 export interface ConciergeAnswer {
@@ -99,6 +114,12 @@ const MAX_TURN = 2_000;
  * locally than this would send bodies the route rejects. */
 export const MAX_HISTORY = 6;
 
+/** Cap on the page-context string. It is a short human summary — the route, the
+ * active filters, the saved and compared listings — so a few thousand
+ * characters is already far more than the content can carry, and an unbounded
+ * string reaching a provider is a cost nobody consented to. */
+export const MAX_CONTEXT = 4_000;
+
 /** Cards returned per answer, on both paths. Exported so the drawer's hint
  * states the same number the answerer actually returns. */
 export const MAX_CARDS = 4;
@@ -117,8 +138,13 @@ export function validateConcierge(body: unknown): body is ConciergeInput {
   const b = body as Record<string, unknown>;
   if (typeof b.message !== "string" || !b.message.trim() || b.message.length > MAX_TURN) return false;
   if (b.lang !== "en" && b.lang !== "ar") return false;
+  if (b.context !== undefined && (typeof b.context !== "string" || b.context.length > MAX_CONTEXT)) return false;
   if (b.history === undefined) return true;
   if (!Array.isArray(b.history) || b.history.length > MAX_HISTORY) return false;
+  // Every entry checked, on every path. An absent optional field must never
+  // short-circuit an independent one's checks: `context` being missing has
+  // nothing to do with whether history is well formed, and a guard that skips
+  // is worse than one that is missing.
   return b.history.every((h) => {
     if (typeof h !== "object" || h === null) return false;
     const t = h as Record<string, unknown>;
@@ -131,6 +157,11 @@ export function validateConcierge(body: unknown): body is ConciergeInput {
 export type ConciergeEvent =
   | { kind: "delta"; text: string }
   | { kind: "cards"; items: ConciergeCard[] }
+  /** The filters the turn mapped to, serialised with `serializeQuery`, for the
+   * visitor to apply to the listings page. A line of its own rather than a
+   * field on `end`, because `end` is the terminator and the adapter relies on
+   * it carrying nothing else when it decides the stream was complete. */
+  | { kind: "filters"; query: string }
   | { kind: "end"; stop: "done" | "error"; answerId: string };
 
 /** Project a listing to the evidence shape both the prompt and the card read. */
@@ -138,6 +169,7 @@ function toCard(p: Property, lang: Locale): ConciergeCard {
   return {
     ref: p.ref,
     slug: p.slug,
+    id: p.id,
     title: p.title[lang],
     location: p.location[lang],
     price: p.price,
@@ -484,6 +516,12 @@ async function answerFromProvider(req: ConciergeInput): Promise<ConciergeAnswer>
     body: JSON.stringify({
       max_tokens: 400,
       messages: [...(req.history ?? []).map((h) => ({ role: h.role, content: h.text })), { role: "user", content: req.message }],
+      // The page the question was asked from, when the adapter had any. A model
+      // cannot see the URL, so without this it answers as though the visitor
+      // were on a blank page. A fixed `x-`-prefixed extension field rather than
+      // a prompt-injected sentence, so a provider that ignores unknown fields
+      // behaves exactly as it did before.
+      ...(req.context ? { "x-atlas-context": req.context } : {}),
     }),
     signal: AbortSignal.timeout(27_000),
   });

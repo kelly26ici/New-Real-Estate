@@ -1,4 +1,5 @@
 import { answerConcierge, validateConcierge, type ConciergeEvent } from "@/lib/api/concierge";
+import { serializeQuery } from "@/lib/search";
 
 /**
  * Ask the concierge. Streams the answer back as newline-delimited JSON.
@@ -91,6 +92,11 @@ export async function POST(request: Request) {
         const answer = await answerConcierge(body);
         for (const d of deltas(answer.text)) send(d);
         send({ kind: "cards", items: answer.cards });
+        // The filters the answer was built from, so the visitor can apply them.
+        // Serialised by `serializeQuery`, the same function the listings page
+        // reads with `parseQuery` — one vocabulary both directions, so the query
+        // the concierge understood and the one the page applies are the same.
+        send({ kind: "filters", query: serializeQuery(answer.query).toString() });
         send({ kind: "end", stop: "done", answerId: crypto.randomUUID() });
       } catch (error) {
         // A failed answer is not an empty one. The stream reports the stop

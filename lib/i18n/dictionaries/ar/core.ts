@@ -78,6 +78,7 @@ export const common: typeof En.common = {
   conciergeRef: "رقم.",
   conciergeSource: "المصدر",
   conciergeDemo: "إجابة محاكاة",
+  conciergeApplyFilters: "شاهد هذه العقارات",
   conciergeTrimmed: "حُذفت الرسائل السابقة للحفاظ على إجابة موجزة.",
   conciergeNetwork: "لم يُجب الكونسيرج. تحقق من الاتصال وحاول مرة أخرى.",
 };
