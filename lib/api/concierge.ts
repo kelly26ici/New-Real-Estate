@@ -87,6 +87,45 @@ export function isConciergeRemote(): boolean {
   return Boolean(process.env.CONCIERGE_PROVIDER_URL && process.env.CONCIERGE_API_KEY);
 }
 
+/** Cap on a single turn and on each remembered one. A visitor's prose does not
+ * need more than this, and an unbounded string reaching a provider is a cost
+ * nobody consented to. */
+const MAX_TURN = 2_000;
+
+/** Remembered turns sent with each request, bounding the prompt size. The
+ * answerer reads only the current turn; history exists for the provider alone. */
+const MAX_HISTORY = 6;
+
+/**
+ * Whether a request body is a concierge turn, server-side.
+ *
+ * Deliberately not in `lib/api/validation.ts`: that file is shared between the
+ * browser and the server and returns translatable message keys. A cap on input
+ * length is the server's to enforce — the client must not be the only thing
+ * keeping a request small — and the caller only needs a yes or no, so there is
+ * no message to translate.
+ */
+export function validateConcierge(body: unknown): body is ConciergeInput {
+  if (typeof body !== "object" || body === null) return false;
+  const b = body as Record<string, unknown>;
+  if (typeof b.message !== "string" || !b.message.trim() || b.message.length > MAX_TURN) return false;
+  if (b.lang !== "en" && b.lang !== "ar") return false;
+  if (b.history === undefined) return true;
+  if (!Array.isArray(b.history) || b.history.length > MAX_HISTORY) return false;
+  return b.history.every((h) => {
+    if (typeof h !== "object" || h === null) return false;
+    const t = h as Record<string, unknown>;
+    const role = t.role;
+    return (role === "user" || role === "assistant") && typeof t.text === "string" && t.text.length <= MAX_TURN;
+  });
+}
+
+/** One line of the NDJSON wire, written to the stream by the route. */
+export type ConciergeEvent =
+  | { kind: "delta"; text: string }
+  | { kind: "cards"; items: ConciergeCard[] }
+  | { kind: "end"; stop: "done" | "error"; answerId: string };
+
 /** Project a listing to the evidence shape both the prompt and the card read. */
 function toCard(p: Property, lang: Locale): ConciergeCard {
   return {
