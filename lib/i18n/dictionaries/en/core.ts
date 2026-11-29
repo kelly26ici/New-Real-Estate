@@ -58,6 +58,27 @@ export const common = {
   scheduleViewing: "Schedule a viewing",
   requestInfo: "Request information",
   saveCount: "{n} saved",
+
+  /* Concierge — the question-answering surface. Labels are short by design:
+     `.btn` is `white-space: nowrap` (app/globals.css:160), so a long label
+     overflows rather than wraps and the Arabic string is the worst case. */
+  concierge: "Concierge",
+  conciergeOpen: "Ask Atlas",
+  conciergeClose: "End conversation",
+  conciergePlaceholder: "Ask about a neighborhood, a price range, a layout…",
+  conciergeSend: "Ask",
+  conciergeStop: "Stop",
+  conciergeThinking: "Reading the catalogue…",
+  conciergeHint: "{n} listings appear in this demo. Nothing here is a real offer.",
+  conciergeEmptyTitle: "Ask Atlas about a home",
+  conciergeEmptyBody: "Try \"three bedrooms under a million in the old quarter\", or ask what the catalogue holds.",
+  conciergeNoMatchTitle: "Nothing in the catalogue matches that",
+  conciergeNoMatchBody: "Widen the price range, drop a filter, or ask about a neighborhood by name.",
+  conciergeRef: "Ref.",
+  conciergeSource: "Source",
+  conciergeDemo: "Simulated answer",
+  conciergeTrimmed: "Earlier messages were dropped to keep this answer short.",
+  conciergeNetwork: "The concierge didn't answer. Check the connection and try again.",
 };
 
 export const nav = {
