@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { Fraunces, Manrope, Noto_Naskh_Arabic, IBM_Plex_Sans_Arabic, Geist_Mono } from "next/font/google";
 import "../globals.css";
 import { AppProvider } from "@/components/providers/AppProvider";
+import { ConciergeRuntime } from "@/lib/ai/runtime";
+import { ConciergePageContext } from "@/components/assistant-ui/useConciergeContext";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { CompareTray } from "@/components/layout/CompareTray";
@@ -63,15 +65,25 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
       </head>
       <body>
         <AppProvider lang={lang} dict={dict}>
-          <a href="#main" className="skip-link">{dict.common.skipToContent}</a>
-          <Header />
-          <main id="main">{children}</main>
-          <Footer />
-          <CompareTray />
-          <FxRoot />
-          <CursorFx />
-          <ScrollRuler />
-          <Preloader />
+          {/* The concierge runtime wraps the whole shell, not the panel: page
+              components register their page context on it, and they are outside
+              the panel. Mounted once here, so closing and reopening the sidebar
+              does not rebuild the thread. */}
+          <ConciergeRuntime lang={lang}>
+            <a href="#main" className="skip-link">{dict.common.skipToContent}</a>
+            {/* Registers the page's route, filters and comparison list on the
+                runtime above. It must be inside the provider, and outside the
+                sidebar, to be able to register at all. */}
+            <ConciergePageContext />
+            <Header />
+            <main id="main">{children}</main>
+            <Footer />
+            <CompareTray />
+            <FxRoot />
+            <CursorFx />
+            <ScrollRuler />
+            <Preloader />
+          </ConciergeRuntime>
         </AppProvider>
       </body>
     </html>

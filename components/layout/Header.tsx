@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Heart, Menu, Moon, Scale, Search, Sparkles, Sun, X } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { locales } from "@/lib/i18n/config";
-import { Concierge } from "@/components/concierge/Concierge";
+import { ConciergeSidebar } from "@/components/assistant-ui/ConciergeSidebar";
 
 export function ThemeToggle({ className = "" }: { className?: string }) {
   const { theme, setTheme, t } = useApp();
@@ -151,7 +151,7 @@ export function Header() {
           </ul>
         </nav>
       </div>
-      <Concierge open={asking} onClose={() => setAsking(false)} />
+      <ConciergeSidebar open={asking} onClose={() => setAsking(false)} />
     </>
   );
 }
