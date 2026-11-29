@@ -93,8 +93,15 @@ export function isConciergeRemote(): boolean {
 const MAX_TURN = 2_000;
 
 /** Remembered turns sent with each request, bounding the prompt size. The
- * answerer reads only the current turn; history exists for the provider alone. */
-const MAX_HISTORY = 6;
+ * answerer reads only the current turn; history exists for the provider alone.
+ *
+ * Exported so the drawer keeps to the same cap: a client that kept more turns
+ * locally than this would send bodies the route rejects. */
+export const MAX_HISTORY = 6;
+
+/** Cards returned per answer, on both paths. Exported so the drawer's hint
+ * states the same number the answerer actually returns. */
+export const MAX_CARDS = 4;
 
 /**
  * Whether a request body is a concierge turn, server-side.
@@ -423,7 +430,7 @@ function answerSentence(cards: ConciergeCard[], lang: Locale, total: number): st
 async function answerLocally(input: ConciergeInput): Promise<ConciergeAnswer> {
   const { message, lang } = input;
   const query = await conciergeQuery(message);
-  const res = await listProperties({ ...query, page: 1, pageSize: 4 });
+  const res = await listProperties({ ...query, page: 1, pageSize: MAX_CARDS });
   const cards = res.items.map((p) => toCard(p, lang));
   const t = getDictionary(lang);
 
@@ -490,7 +497,7 @@ async function answerFromProvider(req: ConciergeInput): Promise<ConciergeAnswer>
   // The same retrieval grounds the provider's answer, so a card list exists on
   // both paths and the drawer does not branch on which one produced it.
   const query = await conciergeQuery(req.message);
-  const rows = await listProperties({ ...query, page: 1, pageSize: 4 });
+  const rows = await listProperties({ ...query, page: 1, pageSize: MAX_CARDS });
   const cards = rows.items.map((p) => toCard(p, req.lang));
 
   return { text, cards, query, simulated: false, noMatch: rows.total === 0 };

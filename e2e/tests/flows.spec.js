@@ -7,6 +7,27 @@ const PROPERTY = '/en/properties/skyline-one-penthouse'; // sample listing with 
 const resultsStatus = (page) => page.getByRole('status').filter({ hasText: /\d+ propert/ });
 const countOf = async (page) => Number((await resultsStatus(page).innerText()).match(/\d+/)[0]);
 
+/**
+ * Wait for the first-visit intro to stop covering the page.
+ *
+ * On a route that sets html[data-intro="1"] the intro overlay is fixed at
+ * z-index 300 with pointer-events auto, so the header underneath is not
+ * clickable until the overlay is gone. globals.css hides it with a 5.5s
+ * keyframe that needs no JS, and only the intro's own useEffect removes the
+ * attribute — so the element's visibility is the observable that resolves in
+ * both the normal case and the case where the JS never ran. Waiting on the
+ * attribute instead hangs forever in that second case.
+ */
+const waitForIntro = (page) =>
+  page.waitForFunction(
+    () => {
+      const el = document.querySelector('.preloader');
+      return !el || getComputedStyle(el).visibility === 'hidden';
+    },
+    null,
+    { timeout: 15_000 },
+  );
+
 test.describe('Listings search', () => {
   test.skip(({ isMobile }) => isMobile, 'Uses the desktop filter sidebar');
 
@@ -143,6 +164,28 @@ test.describe('Language switch', () => {
     await expect(page).toHaveURL(/\/ar\/contact$/);
     await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  });
+});
+
+test.describe('Concierge', () => {
+  test('drawer opens from the header and answers a question about the catalogue', async ({ page }) => {
+    await page.goto('/en/properties');
+    await waitForIntro(page);
+
+    await page.getByRole('button', { name: 'Ask Atlas' }).click();
+    const drawer = page.getByRole('dialog', { name: 'Concierge' });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByLabel('Ask Atlas')).toBeVisible();
+
+    await drawer.getByLabel('Ask Atlas').fill('show me villas with a pool');
+    await drawer.getByRole('button', { name: 'Send' }).click();
+
+    // The answer is grounded in real catalogue rows, so a listing the answer
+    // names must exist on the site.
+    const answer = drawer.getByRole('log');
+    await expect(answer).toContainText(/matches from the catalogue/, { timeout: 15_000 });
+    await expect(answer.getByRole('link').first()).toBeVisible();
+    await expect(drawer.locator('.err')).toHaveCount(0);
   });
 });
 
