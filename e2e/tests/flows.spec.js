@@ -14,15 +14,16 @@ const countOf = async (page) => Number((await resultsStatus(page).innerText()).m
  * z-index 300 with pointer-events auto, so the header underneath is not
  * clickable until the overlay is gone. globals.css hides it with a 5.5s
  * keyframe that needs no JS, and only the intro's own useEffect removes the
- * attribute — so the element's visibility is the observable that resolves in
- * both the normal case and the case where the JS never ran. Waiting on the
- * attribute instead hangs forever in that second case.
+ * attribute — so the element's computed display is the observable that
+ * resolves in every case: "none" means the overlay is not covering the page,
+ * whether it never ran or has finished. The default .preloader rule is
+ * display:none, so any route that does not fire the intro resolves at once.
  */
 const waitForIntro = (page) =>
   page.waitForFunction(
     () => {
       const el = document.querySelector('.preloader');
-      return !el || getComputedStyle(el).visibility === 'hidden';
+      return !el || getComputedStyle(el).display === 'none';
     },
     null,
     { timeout: 15_000 },
@@ -178,7 +179,9 @@ test.describe('Concierge', () => {
     await expect(drawer.getByLabel('Ask Atlas')).toBeVisible();
 
     await drawer.getByLabel('Ask Atlas').fill('show me villas with a pool');
-    await drawer.getByRole('button', { name: 'Send' }).click();
+    // The submit button is "Ask", not "Send" — scoped to the drawer because the
+    // header trigger is also labelled "Ask Atlas" while the question is streaming.
+    await drawer.getByRole('button', { name: 'Ask' }).click();
 
     // The answer is grounded in real catalogue rows, so a listing the answer
     // names must exist on the site.
