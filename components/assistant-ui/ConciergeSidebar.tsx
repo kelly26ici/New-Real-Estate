@@ -53,12 +53,23 @@ export function ConciergeSidebar({ open, onClose }: ConciergeSidebarProps) {
         aria-hidden="true"
       />
 
-      {/* Persistent / Slide-in Sidebar Panel */}
+      {/* Persistent / Slide-in Sidebar Panel.
+
+          The panel is closed by being pushed off-canvas, not by unmounting —
+          the thread above it must survive (see the note at the bottom of this
+          component). `pointer-events-none` stops the pointer, but leaves the
+          links, the close button and the composer in the tab order, and a
+          subtree that is announced as hidden while still focusable is exactly
+          the `aria-hidden-focus` violation WCAG 4.1.2 describes. `inert`
+          removes the whole subtree from the tab order, blocks pointer events
+          and hides it from assistive tech, so the hidden panel stops being
+          reachable without being torn down. */}
       <aside
         ref={panelRef}
         role="complementary"
         aria-label={t.common.concierge}
         aria-hidden={!open}
+        inert={!open}
         className={`fixed inset-y-0 end-0 z-50 flex h-full w-full flex-col border-s border-line bg-surface shadow-2xl transition-transform duration-300 ease-out safe-b sm:w-[440px] md:w-[460px] ${
           open
             ? "translate-x-0 pointer-events-auto"
