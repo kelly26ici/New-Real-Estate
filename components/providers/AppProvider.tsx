@@ -51,7 +51,10 @@ export function AppProvider({ lang, dict, children }: { lang: Locale; dict: Dict
 
   // Reflect the resolved theme on <html>. The inline script in the layout sets the first paint.
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    const root = document.documentElement;
+    root.dataset.theme = theme;
+    // assistant-ui's elements use Tailwind `dark:` variants, which read a class, not an attribute.
+    root.classList.toggle("dark", theme === "dark");
   }, [theme]);
 
   const toast = useCallback((msg: string) => {

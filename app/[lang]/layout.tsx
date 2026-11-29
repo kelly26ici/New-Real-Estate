@@ -48,7 +48,8 @@ export const viewport: Viewport = {
 };
 
 // Runs before first paint: resolves the stored / system theme so there is no flash.
-const themeScript = `(function(){try{var p=localStorage.getItem('atlas-theme');p=p?JSON.parse(p):'system';var d=p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light'}catch(e){}try{var s=location.pathname.split('/').filter(Boolean);if(s.length<=1&&!sessionStorage.getItem('atlas-intro')&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.dataset.intro='1'}catch(e){}})()`;
+// Sets both the Atlas attribute selector and the `dark` class assistant-ui's elements read.
+const themeScript = `(function(){try{var p=localStorage.getItem('atlas-theme');p=p?JSON.parse(p):'system';var d=p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);var e=document.documentElement;e.dataset.theme=d?'dark':'light';e.classList.toggle('dark',d)}catch(e){}try{var s=location.pathname.split('/').filter(Boolean);if(s.length<=1&&!sessionStorage.getItem('atlas-intro')&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.dataset.intro='1'}catch(e){}})()`;
 
 export default async function RootLayout({ children, params }: LayoutProps<"/[lang]">) {
   const { lang } = await params;
