@@ -7,12 +7,24 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   // Override default ignores of eslint-config-next.
+  // Flat config does not read .gitignore, so every gitignored path that holds
+  // lintable source has to be named here. The Playwright report lives in
+  // e2e/playwright-report/ — ignored by e2e/.gitignore but not by this config —
+  // and it is a generated React viewer (uiMode, defaultSettingsView, sw.bundle,
+  // codeMirrorModule) that minifies away component names, so its bundled output
+  // reports react-hooks/rules-of-hooks at four-digit line numbers. CI only ever
+  // passed because `Lint` (step 34) runs before the tests that write the report
+  // (step 66); locally the report survives between runs, so lint was red there.
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Playwright report and failure output:
+    "e2e/playwright-report/**",
+    "e2e/test-results/**",
+    "e2e/blob-report/**",
   ]),
   // Guard 1 — Atlas token guard. Grandfathered sites live in
   // eslint-rules/color-baseline.json as exact `file:line:value` entries with a
