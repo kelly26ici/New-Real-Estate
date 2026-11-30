@@ -36,3 +36,12 @@ class SessionRevoked(AccountError):
 class TokenError(AccountError):
     """A token that is malformed, expired, signed with the wrong key, or issued
     under a superseded session version. Raised with the reason."""
+
+
+class CredentialBusy(AccountError):
+    """The passkey is already registered to an account.
+
+    Separate from `InvalidCredentials` because it is not a failed sign-in at all:
+    nothing was signed in to. Kept on `AccountError` because the route that can
+    raise it already answers a failed request, and a hierarchy beside this one
+    would leave `except AccountError` catching nothing it raises."""

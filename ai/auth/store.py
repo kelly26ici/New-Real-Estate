@@ -32,7 +32,13 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from .errors import AccountError, EmailInUse, InvalidCredentials, SessionRevoked
+from .errors import (
+    AccountError,
+    CredentialBusy,
+    EmailInUse,
+    InvalidCredentials,
+    SessionRevoked,
+)
 from .passwords import hash_password, verify_password
 from .tokens import issue_access_token, issue_refresh_token, verify_access_token, verify_refresh_token
 
@@ -40,6 +46,7 @@ __all__ = [
     "Account",
     "AccountError",
     "AccountStore",
+    "CredentialBusy",
     "EmailInUse",
     "InvalidCredentials",
     "SessionRevoked",
@@ -211,6 +218,76 @@ class AccountStore:
                 record["session_version"] += 1
                 data["refresh"] = [entry for entry in data["refresh"] if entry["family"] != claims["family"]]
                 self._write(data)
+
+    # -- passkeys -----------------------------------------------------------
+
+    def add_passkey(self, account_id: str, credential: dict[str, Any]) -> None:
+        """Attach a verified credential to an account.
+
+        The credential is stored after the ceremony that produced it has been
+        verified, so this is a write of something already proven, not a place where
+        a signature gets checked.
+
+        A credential id that is already registered is refused rather than moved:
+        silently re-pointing it would hand the new account a credential whose
+        public key this server is holding for the old one.
+        """
+
+        with self._lock:
+            data = self._read()
+            record = self._find(data, account_id)
+            registered = {
+                existing["credential_id"]
+                for user in data["users"]
+                for existing in user.get("passkeys", [])
+            }
+            if credential["credential_id"] in registered:
+                raise CredentialBusy("That passkey is already registered to an account.")
+
+            record.setdefault("passkeys", []).append(credential)
+            self._write(data)
+
+    def remove_passkey(self, account_id: str, credential_id: str) -> None:
+        """Drop one credential. Raising when the account does not own it is the
+        point: a caller that names a credential it cannot prove it owns must be
+        told, not shown the credentials it is not allowed to see."""
+
+        with self._lock:
+            data = self._read()
+            record = self._find(data, account_id)
+            kept = [c for c in record.get("passkeys", []) if c["credential_id"] != credential_id]
+            if len(kept) == len(record.get("passkeys", [])):
+                raise KeyError("This account has no such passkey.")
+
+            record["passkeys"] = kept
+            self._write(data)
+
+    def passkey(self, credential_id: str) -> dict[str, Any] | None:
+        """The stored credential a sign-in presented, whatever account holds it.
+
+        The credential id is unique across the store, so a sign-in that arrives
+        with one needs exactly this much to find the public key it must be
+        verified against — and `None` for an unknown one, which is what tells the
+        caller to refuse rather than to look for another credential.
+        """
+
+        with self._lock:
+            return next(
+                (
+                    credential
+                    for user in self._read()["users"]
+                    for credential in user.get("passkeys", [])
+                    if credential["credential_id"] == credential_id
+                ),
+                None,
+            )
+
+    @staticmethod
+    def _find(data: dict[str, Any], account_id: str) -> dict[str, Any]:
+        record = next((user for user in data["users"] if user["id"] == account_id), None)
+        if record is None:
+            raise AccountError("That token names an account that no longer exists.")
+        return record
 
     @staticmethod
     def _to_account(record: dict[str, Any]) -> Account:
