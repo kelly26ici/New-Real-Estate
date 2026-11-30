@@ -98,8 +98,21 @@ export interface ConciergeAnswer {
   noMatch: boolean;
 }
 
+/**
+ * Whether the provider path is configured.
+ *
+ * All three variables are required, because a provider that rejects the request
+ * for a missing one fails every answer: gating on two and discovering the third
+ * inside `answerFromProvider` would route a URL-and-key-only configuration into
+ * calls that can only fail, which reads as an outage rather than as a
+ * misconfiguration.
+ */
 export function isConciergeRemote(): boolean {
-  return Boolean(process.env.CONCIERGE_PROVIDER_URL && process.env.CONCIERGE_API_KEY);
+  return Boolean(
+    process.env.CONCIERGE_PROVIDER_URL &&
+      process.env.CONCIERGE_API_KEY &&
+      process.env.CONCIERGE_MODEL,
+  );
 }
 
 /** Cap on a single turn and on each remembered one. A visitor's prose does not
@@ -505,28 +518,59 @@ export async function answerConcierge(req: ConciergeInput): Promise<ConciergeAns
  * Throws rather than degrading — a provider that fails is a failed answer, not
  * a silently local one, and the route maps the error to the network message the
  * visitor sees.
+ *
+ * Three details of the request are not negotiable, because they were each
+ * observed failing against the real endpoint (NVIDIA NIM,
+ * `integrate.api.nvidia.com/v1/chat/completions`):
+ *
+ * 1. **`model` is required.** Omitted, the response is `400 {"error":{"message":
+ *    "model field is required","code":"missing_required_field"}}`. It is read
+ *    from `CONCIERGE_MODEL`, not hardcoded: an env var is the one place a model
+ *    id can change without a code change, and a missing one is a configuration
+ *    error that must fail loudly rather than silently answer locally.
+ * 2. **Unknown top-level fields are rejected, not ignored.** `x-atlas-context`
+ *    sent at the top level returns `400 {"message":"Validation: Unsupported
+ *    parameter(s): \`x-atlas-context\`"}`. The page context therefore travels as
+ *    a system message, which every OpenAI-compatible endpoint accepts, instead
+ *    of an extension field one provider happens to tolerate.
+ * 3. **`max_tokens` bounds the answer, and a reasoning model spends part of it
+ *    before replying.** NVIDIA's Nemotron models emit `reasoning_content` on
+ *    every streamed frame before the first `content` frame, and those tokens
+ *    count against the same budget — so 400 is generous enough to leave a real
+ *    answer for the visitor rather than a truncated one.
  */
 async function answerFromProvider(req: ConciergeInput): Promise<ConciergeAnswer> {
   const url = process.env.CONCIERGE_PROVIDER_URL!;
   const key = process.env.CONCIERGE_API_KEY!;
+  const model = process.env.CONCIERGE_MODEL;
+  if (!model) {
+    throw new Error("CONCIERGE_MODEL is required when CONCIERGE_PROVIDER_URL and CONCIERGE_API_KEY are set");
+  }
+
+  const system = [
+    "You are the Atlas concierge, a property search assistant for a real-estate site.",
+    "Answer in the visitor's language, briefly, and name what you found in the catalogue.",
+    req.context ? `The visitor is currently on: ${req.context}` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
     body: JSON.stringify({
+      model,
       max_tokens: 400,
-      messages: [...(req.history ?? []).map((h) => ({ role: h.role, content: h.text })), { role: "user", content: req.message }],
-      // The page the question was asked from, when the adapter had any. A model
-      // cannot see the URL, so without this it answers as though the visitor
-      // were on a blank page. A fixed `x-`-prefixed extension field rather than
-      // a prompt-injected sentence, so a provider that ignores unknown fields
-      // behaves exactly as it did before.
-      ...(req.context ? { "x-atlas-context": req.context } : {}),
+      messages: [
+        { role: "system", content: system },
+        ...(req.history ?? []).map((h) => ({ role: h.role, content: h.text })),
+        { role: "user", content: req.message },
+      ],
     }),
     signal: AbortSignal.timeout(27_000),
   });
 
-  if (!res.ok) throw new Error(`Concierge provider ${res.status}`);
+  if (!res.ok) throw new Error(`Concierge provider ${res.status}: ${await res.text().then((t) => t.slice(0, 200))}`);
 
   const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
   const text = data.choices?.[0]?.message?.content ?? "";
