@@ -10,19 +10,10 @@ fails here rather than in a query nobody can explain.
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
-from types import ModuleType
 
-# `listing_text` is a pure function over a plain dict, but the module that owns it
-# imports `langchain_nvidia_ai_endpoints` for the class that does the embedding,
-# and that package is not installed. Stubbing the module by name before the
-# import is what lets the pure function be tested without the embedding client;
-# the stub is confined to this file and never stands in for a real embedding.
-if "langchain_nvidia_ai_endpoints" not in sys.modules:
-    _stub = ModuleType("langchain_nvidia_ai_endpoints")
-    _stub.NVIDIAEmbeddings = type("NVIDIAEmbeddings", (), {"__init__": lambda self, **kw: None})
-    sys.modules["langchain_nvidia_ai_endpoints"] = _stub
+# Must come first: installs the import stubs described in `fake_embeddings`.
+import fake_embeddings  # noqa: F401
 
 from ai.rag.store import listing_text
 
