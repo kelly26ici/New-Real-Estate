@@ -11,7 +11,6 @@ every semantic query return nothing, which reads as "nothing matches" rather tha
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from langchain_nvidia_ai_endpoints import NVIDIAEmbeddings
@@ -20,7 +19,15 @@ from ..config import Settings
 
 
 def listing_text(listing: dict[str, Any]) -> str:
-    """The text a listing is embedded as."""
+    """The text a listing is embedded as.
+
+    The names here must be the ones the catalogue actually carries. A field no
+    listing has is dropped silently, so an index built from one answers every
+    semantic query without the listing's prose and never says it did — which is
+    why `tests/test_store.py` reads the catalogue and checks these names against
+    it. The catalogue's prose field is `summary`; see
+    `scripts/build-catalogue.mjs`, which is where the field is written.
+    """
 
     fields = (
         "title",
@@ -28,7 +35,7 @@ def listing_text(listing: dict[str, Any]) -> str:
         "neighborhood",
         "type",
         "style",
-        "description",
+        "summary",
         "amenities",
     )
     parts = []
@@ -45,7 +52,6 @@ class CatalogueIndex:
     """An in-memory similarity index over the catalogue."""
 
     def __init__(self, settings: Settings, catalogue: list[dict[str, Any]]) -> None:
-        self._settings = settings
         self._catalogue = catalogue
         self._embeddings = NVIDIAEmbeddings(model=settings.embedding_model)
 
@@ -72,6 +78,3 @@ class CatalogueIndex:
             scored.append((dot, listing))
         scored.sort(key=lambda p: p[0], reverse=True)
         return [listing for _, listing in scored[:limit]]
-
-    def path(self) -> Path:
-        return self._settings.catalogue_path

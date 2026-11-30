@@ -16,8 +16,6 @@ from langchain_nvidia_ai_endpoints import ChatNVIDIA
 
 from .config import Settings
 
-DEFAULT_MODEL = "stepfun-ai/step-5-preview"
-
 SYSTEM_PROMPT = """You are the Atlas concierge, a property search assistant for a real-estate site.
 
 Rules:
