@@ -36,8 +36,9 @@ def create_model(settings: Settings) -> ChatNVIDIA:
     `model_kwargs` and warned about while changing nothing. `max_retries` is
     likewise absent from the signature and is not passed.
 
-    `timeout` is accepted: it is popped from the extra arguments and applied to
-    the HTTP client, so a stuck provider cannot hold a request open forever.
+    `timeout` is accepted: it is declared as a client transport option and popped
+    from the extras so it does not reach `model_kwargs`, then applied to the
+    HTTP client, so a stuck provider cannot hold a request open forever.
 
     `max_completion_tokens` is the current name for the output budget; the older
     `max_tokens` spelling is deprecated in `langchain-nvidia-ai-endpoints` 1.5
