@@ -12,9 +12,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-# Must come first: installs the import stubs described in `fake_embeddings`.
-import fake_embeddings  # noqa: F401
-
 from ai.tools.properties import load_catalogue, matches, search_properties
 
 CATALOGUE = Path(__file__).resolve().parent.parent / "data" / "properties.json"
