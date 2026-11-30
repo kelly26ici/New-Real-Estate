@@ -5,6 +5,7 @@ import "../globals.css";
 import { AppProvider } from "@/components/providers/AppProvider";
 import { ConciergeRuntime } from "@/lib/ai/runtime";
 import { ConciergePageContext } from "@/components/assistant-ui/useConciergeContext";
+import { ConciergeDataRenderers } from "@/components/assistant-ui/ConciergeThread";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { CompareTray } from "@/components/layout/CompareTray";
@@ -76,6 +77,11 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
                 runtime above. It must be inside the provider, and outside the
                 sidebar, to be able to register at all. */}
             <ConciergePageContext />
+            {/* Registers the `atlas_filters` data-part renderer on the runtime
+                above. `Thread` resolves data parts through the runtime's
+                registry, not the message component's local map, so this has to
+                live at runtime scope rather than inside the sidebar. */}
+            <ConciergeDataRenderers />
             <Header />
             <main id="main">{children}</main>
             <Footer />
