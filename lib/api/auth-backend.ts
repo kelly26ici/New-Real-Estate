@@ -41,6 +41,13 @@ export interface UpstreamResult {
   refreshToken?: string;
   /** The access token, for the proxy to attach to the next upstream call. */
   accessToken?: string;
+  /**
+   * The passkey ceremony options, verbatim. `callAuth` returns nothing it does
+   * not name, so a ceremony whose options were dropped here would hand the
+   * browser no challenge — and a ceremony with no challenge is not one this
+   * server started, so it could never be completed.
+   */
+  options?: Record<string, unknown>;
 }
 
 /**
@@ -71,6 +78,7 @@ export async function callAuth(
     error?: string;
     access_token?: string;
     refresh_token?: string;
+    options?: Record<string, unknown>;
   };
 
   if (!res.ok) {
@@ -82,5 +90,6 @@ export async function callAuth(
     error: json.error,
     refreshToken: json.refresh_token,
     accessToken: json.access_token,
+    options: json.options,
   };
 }

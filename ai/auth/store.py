@@ -282,6 +282,51 @@ class AccountStore:
                 None,
             )
 
+    def credentials(self, account_id: str) -> list[dict[str, Any]]:
+        """Every credential an account has registered, so a browser creating
+        another one can be told to exclude them."""
+
+        with self._lock:
+            return list(self._find(self._read(), account_id).get("passkeys", []))
+
+    def passkey_sign_in(self, credential_id: str, sign_count: int) -> tuple[Account, str, str]:
+        """Mint a session for the account a verified credential belongs to.
+
+        This is the passkey equivalent of `authenticate`, and it lives here for
+        the reason that does: a session is a signature made with this store's
+        key, so it is issued at the one place that holds the key rather than
+        assembled from a token the caller was handed. `authenticate` takes an
+        email and a password; this takes a credential the ceremony already
+        proved, which is the same job with a different proof.
+
+        The sign count is written in the same critical section as the session
+        issue: a copy of an authenticator reports the count it last used, so the
+        value this server records must move in the same step as the sign-in it
+        authorises, or a replay can fit between them.
+        """
+
+        with self._lock:
+            data = self._read()
+            record = next(
+                (
+                    user
+                    for user in data["users"]
+                    for credential in user.get("passkeys", [])
+                    if credential["credential_id"] == credential_id
+                ),
+                None,
+            )
+            if record is None:
+                raise InvalidCredentials("That passkey is not registered to an account.")
+
+            for credential in record["passkeys"]:
+                if credential["credential_id"] == credential_id:
+                    credential["sign_count"] = sign_count
+            account = self._to_account(record)
+            self._write(data)
+
+        return (account, *self._issue(account, uuid.uuid4().hex))
+
     @staticmethod
     def _find(data: dict[str, Any], account_id: str) -> dict[str, Any]:
         record = next((user for user in data["users"] if user["id"] == account_id), None)
