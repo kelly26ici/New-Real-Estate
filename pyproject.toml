@@ -1,0 +1,21 @@
+[project]
+name = "atlas-concierge"
+version = "0.1.0"
+description = "Python concierge backend for the Atlas real-estate site."
+requires-python = ">=3.11"
+dependencies = [
+    "deepagents>=0.7.43",
+    "fastapi>=0.165.0",
+    "langchain>=1.5.2",
+    "langchain-nvidia-ai-endpoints>=1.5.0",
+    "langgraph>=1.2.24",
+    "pydantic>=2.14.4",
+    "uvicorn>=0.55.0",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.4.1",
+]
+
