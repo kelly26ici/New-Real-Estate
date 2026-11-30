@@ -37,7 +37,7 @@ def build_agent(settings: Settings):
     """
 
     return create_deep_agent(
-        model=create_model(settings, streaming=True),
+        model=create_model(settings),
         tools=[build_search_tool(settings.catalogue_path)],
         system_prompt=SYSTEM_PROMPT,
         middleware=[GroundingMiddleware(load_catalogue(settings.catalogue_path))],

@@ -26,20 +26,28 @@ Rules:
 """
 
 
-def create_model(settings: Settings, streaming: bool = False) -> ChatNVIDIA:
+def create_model(settings: Settings) -> ChatNVIDIA:
     """Build the NVIDIA-backed chat model.
 
-    `streaming=True` is required for token streaming; without it the provider
-    returns one completion. The timeout and zero retries are set here rather than
-    per call, so a stuck provider cannot hold a request open forever and a
-    timeout is not silently retried as though it might have succeeded.
+    Only parameters `ChatNVIDIA` declares are passed. `streaming` is not one of
+    them: streaming on a LangChain chat model is a call-time capability
+    (`.stream()`, which `astream_events` uses), not a constructor setting, so
+    passing `streaming=True` would be forwarded as an unknown field into
+    `model_kwargs` and warned about while changing nothing. `max_retries` is
+    likewise absent from the signature and is not passed.
+
+    `timeout` is accepted: it is popped from the extra arguments and applied to
+    the HTTP client, so a stuck provider cannot hold a request open forever.
+
+    `max_completion_tokens` is the current name for the output budget; the older
+    `max_tokens` spelling is deprecated in `langchain-nvidia-ai-endpoints` 1.5
+    and warns, so it is not used. The budget covers a reasoning model's hidden
+    reasoning plus the visible answer.
     """
 
     return ChatNVIDIA(
         model=settings.model,
-        streaming=streaming,
         temperature=0.2,
-        max_tokens=1024,
+        max_completion_tokens=1024,
         timeout=settings.request_timeout,
-        max_retries=0,
     )
