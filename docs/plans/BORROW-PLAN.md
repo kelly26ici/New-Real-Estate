@@ -6,6 +6,12 @@
 > Checkpoint = a commit you can open in the browser and see. Done means seen.
 > Each checkpoint names the file it proves in `New-Real-Estate`, and the check
 > at the bottom is what you run to see it.
+>
+> **Structure:** checkpoints 1–12 came from the inherited feature matrix;
+> 13–22 came from a bottom-up pass over every repo's README plus
+> `Real-Estate/requiredSetup.md`. The numbers are not a running order — see
+> `Sequence rationale` for the dependency map and `Checkpoint 22` for the four
+> claims in this file that still need verifying against the tree.
 
 ## Standing facts (established, not to be re-litigated mid-plan)
 
@@ -218,8 +224,16 @@ with a score. Point the webhook at nothing — startup refuses.
 
 ## Checkpoint 6 — Admin: the dashboard reads real data
 
-**State:** `components/admin/` is five files — `AdminView`, `AdminProperties`,
-`AdminSections`, `AdminUi`, `Tabs` — all with no data source.
+**State:** `components/admin/` is six files — `AdminView` (78 lines),
+`AdminProperties` (234), `AdminSections` (218), `AdminUi` (268), `Tabs` (56) and
+`app/[lang]/admin/page.tsx` (18) — and the read path is already real.
+`AdminView.tsx` fetches properties, neighborhoods, agents and developments in one
+`useAsync`, renders nine sections, shows a `role="alert"` error state with a retry
+that bumps a reload counter, and keeps an in-memory edits layer over the loaded
+data with "no effects, no persistence". **The earlier revision of this plan said
+"five files, all with no data source", which was false** — it was written from the
+inherited feature matrix rather than from the file. The delta below is the write
+path and the lead table; the loading it already does is not work to redo.
 
 **Source:** Atlas's own `AdminView` structure + `rentnest-api`'s
 module-per-domain × schema-per-domain layout (the layout only, not the
@@ -235,7 +249,8 @@ both readable in-process.
 - `ai/app/main.py` — `GET /api/admin/leads`, `GET /api/admin/stats` behind a
   bearer token from `ADMIN_TOKEN` in env, 404 on wrong token (not 403 — the
   resource must not be confirmed to exist).
-- The admin components switch from stub data to `remoteGet` against those.
+- The admin components switch the *write* path from the in-memory edits layer to
+  `remoteGet`/`remotePost` against those endpoints. The read path stays as it is.
 - `app/[lang]/admin/page.tsx` gains the leads table and the stats row, styled
   **from Atlas's own tokens only** — `--color-*`, existing classes, no new
   colour, font, radius, shadow or spacing literal.
@@ -455,22 +470,546 @@ appearance.
 
 ---
 
+## Deep-dive additions — checkpoints 13–22
+
+Checkpoints 1–12 above were written from the inherited feature matrix. They were
+incomplete: an entire platform in `Real-Estate/` was reduced to "the underwriting
+package", and the richest single feature source — `EstateWise`'s README — was read
+only in fragments. **13–22 are the result of a bottom-up pass over every repo's
+own README plus `Real-Estate/requiredSetup.md`** (that repo has no README, so the
+setup document is the only description of it and it describes a whole product).
+
+Numbers 1–12 are unchanged and stay in the file. The order is **not** sequential:
+checkpoint 13 (auth) must land *before* checkpoint 6 and checkpoint 12, both of
+which already assume a token exists. The table at the bottom states each one's
+place, and every row that must move earlier says so.
+
+Two rules cut across all of them, borrowed as disciplines rather than features:
+
+- **A factor that cannot be measured carries no number, and the card shows a
+  dash — never a zero** (`ai-real-estate-assistant`'s neighbourhood index). A zero
+  is a claim about a value that was never measured.
+- **A green build proves the transport, not the model** (same repo). The Python
+  suite proves config, validation and the NDJSON contract. Whether
+  `stepfun-ai/step-5-preview` answers is a separate, opt-in, live proof whose mock
+  cannot pass by construction.
+
+---
+
+## Checkpoint 13 — Real auth: the account surface stops pretending
+
+**State:** `components/account/LoginView.tsx:52` reads
+`// Simulated: nothing is sent, nothing is stored.` A visitor who submits valid
+credentials is shown a green tick and a link to `/account`. Nothing was sent,
+nothing was stored, and nothing distinguishes that outcome from a real sign-in.
+**This is a failure presented as a success, which is the one thing the rules
+forbid outright.** Register and forgot-password take the same `setTimeout` path.
+There is no user record anywhere in the project.
+
+**Source:** `ai-real-estate-assistant`'s auth *shape* — Google sign-in with
+`state` and PKCE, the session in an httpOnly cookie, JWT refresh **rotation**, and
+GDPR consent captured at registration. The mechanism reference is
+`Real-Estate-Website/backend/middleware/authMiddleware.js`, which pins `HS256`
+rather than trusting the token's own header, and carries an `sv` session-version
+claim (lines 33 and 79) so bumping one column revokes every outstanding token.
+BuildEstate's short-lived access token + httpOnly refresh cookie is the same idea.
+
+Not copied: `ai-real-estate-assistant`'s `require_role` (dead code, imported by
+nothing) and its demo-env path where an anonymous caller receives the admin
+identity through a self-asserted `X-Session-ID`. Not copied: AlphaEstate's
+bypass. See *What is deliberately not borrowed*.
+
+**The delta:** the site already has an operator story — checkpoint 6's
+`ADMIN_TOKEN` — and no visitor story at all. This is the visitor story, and it is
+the prerequisite for checkpoints 6 and 12 rather than a feature beside them.
+
+**Files**
+- `ai/auth/__init__.py`
+- `ai/auth/tokens.py` — issue/verify with `HS256` pinned, an `sv` claim, and a
+  declared expiry. Verification of a token whose header names another algorithm
+  fails.
+- `ai/auth/passwords.py` — hash and verify. The digest never appears in a
+  response or a log.
+- `ai/app/main.py` — `POST /api/auth/register`, `/login`, `/logout`, `/refresh`,
+  `GET /api/auth/session`.
+- `lib/api/auth.ts` — the browser-side client, talking only to our own routes.
+- `components/account/LoginView.tsx` — the simulated branch is **deleted**, not
+  gated. The form posts; a rejected credential is an error the visitor reads.
+- User records live in `data/users/`, an append-only JSON file, **added to
+  `.gitignore` in the same commit**. The standing fact is one JSON catalogue and
+  no second database; this follows the same rule as checkpoint 9's price log.
+
+**Definition of done**
+- A wrong password is a visible error. A right one is a session the server can
+  verify. Neither is silent, and neither path returns the same response.
+- Presenting an already-used refresh token fails. Rotation is the point.
+- No plaintext password is stored, and the digest is not printable from any
+  response body.
+- `// Simulated` no longer appears in the file.
+
+**Check:** register, log out, log back in, reload — still signed in. Tamper with
+the cookie — signed out. Submit a wrong password — an error, not a tick.
+
+---
+
+## Checkpoint 14 — Passkeys: sign in without a password
+
+**State:** a password is the only factor, and the only credential store is the one
+checkpoint 13 creates.
+
+**Source:** `EstateWise-Chapel-Hill-Chatbot`'s README — WebAuthn with **conditional
+UI in the login email field** plus an explicit "Sign in with a passkey" button,
+multiple passkeys per account, and rename/remove from the profile page. Its env
+block names `WEBAUTHN_RP_ID`, `WEBAUTHN_RP_NAME` and `WEBAUTHN_ORIGINS`, with the
+note that RP_ID is the **frontend's** effective domain — the single most common
+WebAuthn misconfiguration, and the reason the value comes from configuration
+rather than from the request.
+
+**The delta:** removing the password from the *login path* without removing the
+account. The password path keeps working; this is an addition.
+
+**Files**
+- `ai/auth/webauthn.py` — the registration and authentication ceremonies, the
+  challenge store, and `rp_id` read from env.
+- `app/api/auth/webauthn/` — Next.js route handlers proxying the ceremony, because
+  the browser must reach a same-origin endpoint.
+- `components/account/LoginView.tsx` — the passkey button and the conditional-UI
+  hook on the email field.
+- `components/account/AccountView.tsx` — the credential list with rename/remove.
+
+**Definition of done**
+- `rp_id` comes from `WEBAUTHN_RP_ID`. An unset or mismatched origin fails the
+  ceremony loudly rather than silently falling back to a password.
+- Multiple credentials per account; removing one leaves the others working.
+- The password path still works after a passkey exists.
+
+**Check:** register a passkey against `localhost`, sign out, sign in with it.
+Remove it, sign in with the password.
+
+---
+
+## Checkpoint 15 — The operator console: an acquisitions workspace, not a forms page
+
+**State:** `/admin` is a tabbed data editor over the demo catalogue, with a red
+banner and no identity, and `components/concierge/Concierge.tsx` (244 lines) is a
+separate, legacy chat surface the assistant-ui thread does not use.
+
+**Source:** `Real-Estate/` — **this is the single largest miss of checkpoints
+1–12.** The repo has no README, so the only document describing it is
+`requiredSetup.md`, and it describes a whole platform, not a library:
+`frontend/` (Next.js 16, React 19, Tailwind 4, GSAP + Lenis, three.js —
+cinematic landing plus a `/dashboard` console, Node 24, port 3000) and `backend/`
+(Express 5 + MongoDB + a BullMQ orchestrator worker, port 4000). Console state
+persists in `localStorage` under `acquire.console.v1` with a "Reset demo" action.
+
+**The delta:** `requiredSetup.md`'s manual checks name console behaviours Atlas
+does not have and the corpus's other consoles do not either: a clock in the ops
+bar that ticks, an agent activity feed that appends, cards that **drag between
+stages**, a `Cmd/Ctrl+K` palette over the whole console, a per-lead stage
+stepper, and Gate 1 Release/Hold writing to that same activity feed. Atlas's admin
+is a table editor. This is a workspace where the operator works.
+
+Borrowed as **interface**, not as stack: Express, MongoDB, BullMQ and the
+`acquire.console.v1` layout are not ported. What is ported is that the console
+*has* these behaviours and the operator can see each one happen.
+
+**Files**
+- `components/workspace/` — `OpsBar.tsx` (clock, agent presence, palette trigger),
+  `AgentFeed.tsx`, `PipelineBoard.tsx` (drag between stage columns), `Palette.tsx`.
+- `app/[lang]/workspace/page.tsx` — the route, reachable only through 13's session.
+- Drag-and-drop from Atlas's own tokens only. No new colour, font, radius, shadow
+  or spacing literal — check the diff against `globals.css` and reject any that is
+  not already a `--color-*` value or an existing class.
+- The legacy `components/concierge/Concierge.tsx` is **not** deleted in this
+  checkpoint; it needs separate approval and is listed as a follow-up.
+
+**Definition of done**
+- Dragging a card between two stage columns moves it, and the move survives a
+  reload (through `searchesStore`'s sibling, a workspace store in `lib/store.ts`).
+- Every state change appends one line to the agent feed, naming what changed.
+- The palette opens on `Cmd/Ctrl+K` and its actions are the same ones the buttons
+  perform — no palette-only capability, and no capability missing from the palette.
+- Visual diff against baseline is zero except the workspace itself.
+
+**Check:** open `/workspace`, drag a card, press `Cmd/Ctrl+K`, run an action.
+Reload. The board shows the moved card and the feed shows three lines.
+
+---
+
+## Checkpoint 16 — The acquire pipeline: leads with stages, comps and versioned underwriting
+
+**State:** a lead is one row (checkpoint 5). It has no stage, no history, no
+comparable sales, and no underwriting record that can be versioned or approved.
+
+**Source:** `Real-Estate/requiredSetup.md`'s endpoint list — the shape this plan
+reduces to its essentials: `POST /api/leads`, `GET /api/leads/pipeline`,
+`GET|PATCH|DELETE /api/leads/:id`, `POST /api/leads/:id/stage`, `/restore`,
+`/requeue`, `GET /api/leads/:id/activity`, `GET|POST /api/leads/:id/comps`,
+`PATCH|DELETE /api/leads/:id/comps/:compId`, `POST /api/leads/:id/underwrite`,
+`GET /api/leads/:id/underwriting/latest`,
+`POST /api/leads/:id/underwriting/:snapshotId/approve`. Its headers before auth
+are `X-Org-Slug`, `X-User-Id` and `X-Agent-Name` — where `X-Agent-Name` names an
+AI actor and **overrides the user**. Its one security rule: the approve endpoint
+is **human only**.
+
+**The delta:** the pipeline stage is the unit the workspace drags, and the
+versioned underwriting snapshot is what makes "the numbers moved" a fact with a
+date rather than an assertion. Two things here are load-bearing for the rules:
+
+- **The approve endpoint rejects an AI actor.** An underwriting snapshot is a
+  calculation; approving it is a decision. The endpoint that records the decision
+  must not accept a name that identifies a program.
+- **Comps are attached per lead and survivable.** A comp belongs to a lead's
+  context, so deleting a lead does not silently orphan it.
+
+**Files**
+- `ai/app/main.py` — the pipeline endpoints behind 13's identity, reading and
+  writing the JSON store from checkpoints 5 and 15.
+- `ai/models.py` — `Stage`, `ActivityEntry`, `Comp`, `UnderwritingSnapshot`
+  (immutable once written), with `approved_by` non-null on an approved snapshot.
+- `app/api/leads/` — Next.js handlers, thin, forwarding to the Python service.
+- The workspace board from checkpoint 15 reads `GET /api/leads/pipeline`.
+
+**Definition of done**
+- A stage change writes one activity entry with actor, before, after and time.
+- An underwriting snapshot cannot be edited. A second run is a new snapshot.
+- `POST …/approve` with `X-Agent-Name` set is refused, and the refusal is logged.
+  A human actor with a session succeeds.
+- `GET /api/leads/:id/activity` returns the lead's own entries, in order.
+
+**Check:** move a lead through three stages in the workspace; read the activity.
+Run underwriting twice; confirm two snapshots and one `latest`. Try to approve as
+an agent — refused.
+
+---
+
+## Checkpoint 17 — Deal Analyzer: the scorecard EstateWise proves operators want
+
+**State:** one mortgage calculator. No scorecard, no sensitivity, no projection.
+
+**Source:** `EstateWise-Chapel-Hill-Chatbot`'s README — a dedicated `/analyzer`
+route with a scorecard, factor breakdowns (property, financing, income
+assumptions, operating expenses, growth and targets), a monthly breakdown,
+sensitivity, projection, risk and action plans, and colour-coded scores. This
+compounds with checkpoint 7: the arithmetic already lands there, and this is the
+surface that presents it.
+
+**The delta:** a score with no breakdown is an assertion. The README's structure
+is the answer to "why did it get that number", which is the same question
+checkpoint 3 answers for retrieval. One explanation component, two surfaces.
+
+Also borrowed from the same README, because it is a rule and not a feature:
+**Mortgage & Affordability tools as calculator-cards on the money surface**, each
+stating its own inputs.
+
+**Files**
+- `ai/services/deal.py` — scorecard composition over `ai/finance/*` from
+  checkpoint 7: `score(listing, assumptions) -> {score, factors}`. The weights are
+  declared once at module level and reused by the explanation.
+- `app/[lang]/analyzer/page.tsx` — the surface, on Atlas tokens.
+- The money surface's existing mortgage card states its input values beside its
+  output.
+- Sensitivity and projection are the same calculation over a declared grid — one
+  function, not two.
+
+**Definition of done**
+- Every score is reproducible from its factors by hand: the components sum to the
+  score, and the score is not adjusted after the fact.
+- A factor that cannot be evaluated for a listing is **absent from the
+  breakdown, and the UI shows a dash — never a zero** (the rule above). A missing
+  vacancy assumption is not a 0 % vacancy.
+- Sensitivity states the grid it swept, so a result cannot be mistaken for a
+  full-range proof.
+
+**Check:** analyse a listing. Each factor names its input. Blank one input — the
+row shows a dash and the score is recomputed from what remains, visibly.
+
+---
+
+## Checkpoint 18 — Voice search and natural-language filters
+
+**State:** filters are a form. The concierge parses natural language but only for
+its own retrieval (checkpoint 2), and the site has no input mode beyond typing.
+
+**Source:** `Real-State-AI`'s README — GPT-4o-mini with a system prompt that maps
+natural language onto **exact API parameters** (its worked example: "Penthouses
+for sale in Les Bons less than 400000 €" →
+`location=33&transaction_type=1&property_type=15&maxprice=400000`), plus **Whisper
+voice search**. Borrowed: the conversion task and the voice transport. Not
+borrowed: GPT-4o-mini itself — checkpoint 2's parser is already the mapping, on
+`ChatNVIDIA`.
+
+**The delta:** voice is the new *input mode*, not a new parser. The transcript is
+text, and checkpoint 2's `parse_query` is the only thing that may convert it.
+
+**Files**
+- `components/search/VoiceSearch.tsx` — the transport: microphone permission,
+  recording state, transcript, and an explicit failure state for each.
+- `app/api/transcribe/route.ts` — Whisper, server-side, key never in the browser.
+- The listings search form accepts a transcript and calls the one parser.
+
+**Definition of done**
+- A denied microphone permission is a message the visitor reads. A failed
+  transcription is an error, never an empty query that reads as "no results".
+- The parser is still one function. Voice adds no second conversion path.
+- `app/api/transcribe` has no `NEXT_PUBLIC_*` key and cannot be called from
+  another origin to spend our quota.
+
+**Check:** click the mic, speak "villas in Cedar Heights under 4M". The filters
+populate as if typed. Deny the permission — a clear refusal.
+
+---
+
+## Checkpoint 19 — The three-dimensional listing surface
+
+**State:** every listing is photographs.
+
+**Source:** four repos, all three.js/WebGL viewers, and one that is the model for
+the whole feature: `templates-bnb-website`. Its README describes a scroll-driven
+tour — **scroll position becomes a position along the tour** (a value like `2.5`),
+the **floor plan highlights the room in view**, the **house is clickable to jump
+to a room**, a roof that lifts between stops, and an inline-SVG "Getting here" map
+with per-route highlighting. It states plainly that it has **no backend and no
+booking engine** — every "Book" button links to the property's own booking
+system. That honesty is the part worth borrowing as much as the 3D.
+`3d-property-f`, `Virtual-Home-Tour-3D-Web` and `3d-real-estate` are WASD
+walkthroughs and confirm the demand, adding nothing beyond it.
+
+**The delta:** a listing the buyer can move through. The scroll coupling is the
+part that makes it a tour rather than a viewer: the position along the tour is
+derived from scroll, and the floor plan is derived from the same value, so there
+is one source of truth for "where am I".
+
+**Files**
+- `components/listing/Tour.tsx` — the viewer, one scroll-derived position, the
+  floor-plan sync, and clickable rooms.
+- The listing page renders it for listings that have a model, and renders the
+  ordinary gallery for those that do not — **an honest absence, not a blank
+  frame**.
+- No package is added beyond what the repo already has for the existing 3D work.
+
+**Definition of done**
+- One number drives the tour and the floor plan. No second scroll listener
+  computing its own idea of position.
+- No model, no broken canvas: the page falls back to the gallery and says nothing
+  about 3D.
+- Every tour keyboard-navigable; scroll is an input, not the only input.
+
+**Check:** open a listing with a model. Scroll; the floor plan follows. Click a
+room; the tour jumps. Open one without; the gallery renders.
+
+---
+
+## Checkpoint 20 — Map and graph: snapshot stats, similar homes, and why
+
+**State:** there is a map page. It has no results panel, no snapshot statistics,
+no "why was this recommended", and no live chart inside the chat.
+
+**Source:** `EstateWise-Chapel-Hill-Chatbot`'s README, which specifies these as
+four separable products: `/map` (accepting `?zpids=` or a `?q=` **capped at 200
+for performance**, with a right-side Results Panel of Snapshot stats — median
+price, average $/sqft, average beds/baths, home-type mix — and Top Matches cards
+that focus the matching marker), chat replies that auto-include a **"View on Map"
+link when a Zillow property link is present**, a Visualizations page with **live
+Chart.js graphs in-chat**, and `/insights` with Explain Relationship (shortest
+graph path shown as a mini node-edge diagram), Graph Similar Properties, and a
+Global Graph View. Plus `Villow`'s Google-Maps-marker index browse. The graph
+traversal produces the exact sentence checkpoint 3 needs: "recommended because
+it's in the same neighborhood and similar in price/size to a liked home".
+
+**The delta:** the map is currently a place listings appear. This makes it a
+surface that answers questions — and the 200 cap is a rule, not a detail: the
+README states it as a performance bound, and a plan that drops the bound drops the
+reason the surface works.
+
+**Files**
+- `components/map/ResultsPanel.tsx` — snapshot stats and top matches, focus a
+  marker.
+- The concierge's cards event gains an optional `mapQuery` link, present only
+  when the answer's cards can be mapped — no link when they cannot.
+- `components/insights/` — relationship explanation and similar properties.
+- The cap is one constant, declared once, applied to the `?q=` path only.
+
+**Definition of done**
+- The 200 cap is enforced server-side and the panel says when it truncated — a
+  truncated result set is reported, not silently shown as complete.
+- A "View on Map" link exists exactly when the cards have mappable ids.
+- The relationship explanation names the path it found, and a path that does not
+  exist says so rather than rendering an empty diagram.
+
+**Check:** search from the map. The panel shows stats. Ask the concierge for
+listings; the reply offers the map link. Open `/insights` — the same listings,
+related by stated reasons.
+
+---
+
+## Checkpoint 21 — Two proofs, not one: the transport and the model
+
+**State:** `tests/test_config.py` is 185 lines and 47 assertions about config,
+validation and the NDJSON contract. That is a real suite, and it is silent on the
+one thing the brief actually asked for: whether `stepfun-ai/step-5-preview`
+answers.
+
+**Source:** `ai-real-estate-assistant`'s test suite, which separates what it can
+prove offline from what it cannot. That separation is the discipline.
+
+**The delta:** a green suite is currently the only evidence anyone has, and it
+proves the wrong thing — a misconfigured endpoint fails at startup
+(`ConfigError`), so a suite that passes says the process boots, not that the
+model thinks. Two suites, declared apart, each refusing to fake the other:
+
+- **`tests/` — offline, always run, always green.** Config, validation, the
+  NDJSON contract, retrieval, scoring, the stage machine. No network. A mock
+  model lives here, and it is labelled a mock.
+- **`tests/live/` — opt-in, marked `@pytest.mark.live`, skipped unless
+  `RUN_LIVE_TESTS=1`.** One greeting, one tool call, one streamed answer. It
+  asserts only on what the endpoint reports about itself, never on the content
+  of the answer — a sentence-shaped assertion on a live model is a test that
+  fails on a Tuesday for no visible reason.
+
+The mock in `tests/` **cannot pass by construction** the live assertions, and
+the live tests never stand in for the offline ones. There is no `try: live
+except: offline` anywhere: a live failure is a failure with a name, and the
+result is reported as "the model did not answer", not "the suite passed".
+
+**Files**
+- `tests/live/test_endpoint.py` — one streaming call, asserting on the event
+  sequence and the stop reason.
+- `pyproject.toml` — the `live` marker registered, and `addopts` left alone so
+  the default run stays offline.
+- `.env.example` — `RUN_LIVE_TESTS=0` documented beside the key it gates.
+- `README.md` — which suite proves what, and how to run each.
+
+**Definition of done**
+- `pytest` passes with no network and no `NVIDIA_API_KEY` in the environment.
+- `pytest -m live` with `RUN_LIVE_TESTS=1` either passes or fails naming the
+  endpoint's own status. Neither outcome is ever reported as "tests skipped".
+- The word "mock" appears in the name of every fake model in `tests/`.
+
+**Check:** with no key set, `pytest` — green. With a key and
+`RUN_LIVE_TESTS=1`, `pytest -m live` — either green or a named failure. Nothing
+in between.
+
+---
+
+## Checkpoint 22 — Reconcile the plan against what the work exposed
+
+**State:** the plan above is written before the code. Some of it will be wrong in
+the way checkpoint 6 was written wrong: from a document rather than from the
+file. Four claims in it are already the ones I would bet were wrong, and the
+checkpoint is where they get corrected rather than argued.
+
+**Source:** no repo. This is the checkpoint that stops the earlier mistake from
+repeating.
+
+**The delta:** the earlier plan was built from the inherited feature matrix, and
+checkpoint 6's State line said "five stub files with no data source" about a
+component that fetches four collections in parallel with loading, error and
+retry states. That sentence is now corrected in place, because a plan whose
+facts are wrong is worse than no plan — it hides the real work under work
+already done.
+
+The four claims to re-verify against the working tree at this checkpoint:
+
+1. **Checkpoint 6's admin fetch is read-only in practice.** `AdminView.tsx`
+   loads properties, neighborhoods, agents and developments through one
+   `useAsync`, then holds an in-memory edits layer "no effects, no persistence".
+   The claim to check is that checkpoint 6 does not re-describe the loading it
+   already does — the delta is the write path, not a rewrite of the read.
+2. **`app/api/inquiries/route.ts` validates what it claims to.** It casts
+   `body as never` twice, which disables TypeScript's checking on exactly the
+   value the route is responsible for, so fields `validateInquiry` never examined
+   reach `submitInquiry`. The claim to check is that checkpoint 5 removes the
+   casts rather than adding validation around them.
+3. **`lib/store.ts` reports a saved search that was not saved.** `set()` wraps
+   `localStorage.setItem` in an empty `catch`, so a quota-exceeded write looks
+   identical to a written one. Checkpoint 2's saved searches are the first thing
+   built on this. The claim to check is that the store surfaces the failure
+   rather than the surface that consumed it.
+4. **The assistant-ui element catalogue is barely adopted.** Of roughly 140
+   element files, `thread-list` has one reference and at least eleven have none.
+   The claim to check is that the wiring checkpoints say what they actually wire,
+   and that no checkpoint implies an element is in use because it exists.
+
+**Files**
+- This document. Each of the four is either confirmed with the line that proves
+  it, or corrected with the same specificity.
+- No production file changes in this checkpoint. It is a re-read, not a rewrite.
+
+**Definition of done**
+- Every State line in checkpoints 1–21 has been read against the file it names,
+  at the revision where the work happened.
+- Any line that turned out false is corrected in place, with the evidence, and
+  the correction is visible in the diff rather than buried.
+- Nothing is deferred to "a later pass" in this document.
+
+**Check:** the diff for this checkpoint touches only `docs/`, and each changed
+line names the file and line that made the change necessary.
+
+---
+
 ## Sequence rationale
 
 | # | Why here |
 |---|---|
+| 13 | **Moved to the front.** Checkpoint 6's `ADMIN_TOKEN` and checkpoint 12's redirect both assume an identity that does not exist until 13 lands. No visitor surface can be built on a simulation. |
+| 14 | After 13, because a passkey is a credential on an account that must exist first. |
 | 1 | Makes everything already built visible. Without it the AI is dead code. |
 | 2 | The parser the concierge and saved searches must share; both surfaces break if it forks. |
 | 3 | Explanation is cheap once ranking lands, and the concierge needs it before volumes do. |
 | 4 | Memory before volume, because memory changes retrieval behaviour. |
 | 5 | Highest value per hour, no schema — and it produces the data checkpoint 6 consumes. |
-| 6 | Needs 5's leads. It is the "dashboard" the 5-hour brief names. |
+| 6 | Needs 5's leads and 13's identity. It is the "dashboard" the 5-hour brief names. |
 | 7 | Pure, independent, deferred because nothing depends on it. |
 | 8 | Uses 1's grounding; ships after the concierge is real so there is a surface to cite. |
 | 9 | Uses 7's comps for like-for-like comparison. |
 | 10 | Uses 3's explanation components and 4's memory. |
 | 11 | **Correctness, not feature.** It is here because it needs the audit record, not because it is unimportant. |
-| 12 | Last, because it is the only one that can break appearance. |
+| 12 | After 13, not last: its redirect needs the session this checkpoint protects. |
+| 15 | The whole "5 hours, all components" brief is a console, and this is the console's behaviour. It rides on 13's identity. |
+| 16 | Sits directly on top of 5's leads and 13's identity — the acquire pipeline *is* the lead table, with stages. |
+| 17 | Uses 3's explanation and 7's underwriting on a real money surface. |
+| 18 | Voice and filter conversion both feed checkpoint 2's one parser; shipping them well needs it. |
+| 19 | The three-dimensional listing surface, deliberately last among features — Atlas is already the strongest visually and this is the one checkpoint that risks that. |
+| 20 | Maps and graphs need data every other checkpoint produced. |
+| 21 | Independent, pure, and the closest thing to a safety net — so it is near last, not first. |
+| 22 | Changes only what is *not* done, and only if the work above exposes something the plan missed. |
+
+### Checkpoint placement map
+
+```
+13 auth ──▶ 14 passkeys
+     │
+     ├──▶ 6 admin (needs identity)
+     └──▶ 12 route group (needs the session)
+13 ──▶ 15 operator console ──▶ 16 acquire pipeline ──▶ 17 deal analyzer
+2 ──▶ 18 voice + filter conversion        (parser first, voices second)
+everything ──▶ 19 3D walkthrough          (highest visual risk, last feature)
+everything ──▶ 20 map + graph             (consumes the data)
+everything ──▶ 21 transport-vs-model tests
+```
+
+## Remaining borrows, assigned rather than dropped
+
+Every one of these was found in the README pass and belongs to a checkpoint that
+already exists. They are listed here so the audit trail shows they were not
+missed a second time; the checkpoint named owns the work.
+
+| Borrow | Source | Lands in |
+|---|---|---|
+| Thread history: auto-titled conversations, full-text search over past threads, edit a sent message and branch, thumbs-up/down feeding ranking weights | `EstateWise-Chapel-Hill-Chatbot` | 3 (branches), 4 (weights), 20 (search) |
+| Expert switching between named assistants | `EstateWise-Chapel-Hill-Chatbot` | 2 |
+| Nine-tool belt (comparables, payment, crime, demographics, climate, flood, walkability, transit, mortgage) + CMA wizard + city analytics | `ai-real-estate-assistant` | 7, 17 |
+| Document upload the concierge can read | `ai-real-estate-assistant` | 8 |
+| Agent directory with direct contact | `ai-real-estate-assistant` | 6 |
+| Access-token rotation with an httpOnly refresh cookie; Google sign-in behind the same cookie | `ai-real-estate-assistant`, `Real-Estate-Website` | 13 |
+| Per-listing JSON-LD | `EstateWise-Chapel-Hill-Chatbot` | 1 |
+| A capabilities endpoint that reports what this build actually supports | `Real-Estate`'s honest "Not yet built" list | 21 |
+| Neighbourhood index shown as a dash when unmeasured, never zero | `ai-real-estate-assistant` | 3 |
+| Review queue, viewing bookings, versioned admin edits | `BuildEstate` | 6, 16 |
+| Type-safe query selections; transactional lease activation that cannot double-issue | `rentnest-api` | 7, 16 |
+| Admin CRUD and file uploads (Multer) | `Hozn` | 6 |
+| PWA install prompt, gated on a real service worker | `Real-Estate` | 21 |
 
 ## What is deliberately not borrowed
 
@@ -517,6 +1056,13 @@ appearance.
   "something like the villa on the bay" in-process.
 - Payments. `rentnest-api`'s Stripe model is the only one in the corpus and this
   scope has no purchase flow.
-- The 3D walkthrough from `Virtual-Home-Tour-3D-Web`. Atlas is already the
-  strongest visually; it does not need help looking good.
+- **Three of the four 3D repos.** `3d-property-f`, `Virtual-Home-Tour-3D-Web` and
+  `3d-real-estate` are WASD walkthrough viewers: they prove the demand and add
+  nothing beyond it. The fourth is different and **is** borrowed — see checkpoint
+  19, which takes `templates-bnb-website`'s scroll-coupled tour with floor-plan
+  sync, not a free-fly camera. (An earlier revision of this list excluded the 3D
+  walkthrough outright; the README pass reversed that, so the exclusion above
+  stands only for the three walkthrough repos.)
+- A tour for every listing. A model is rendered where one exists and the ordinary
+  gallery renders where one does not; the absence is stated, not stubbed.
 - A second deployment for the AI. `ai/` runs beside `npm run dev`.
