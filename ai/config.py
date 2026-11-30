@@ -57,6 +57,17 @@ class Settings(BaseSettings):
     # `REQUEST_TIMEOUT` from the field name, and a timeout silently left at its
     # default is not an error anyone would see.
     request_timeout: Annotated[Positive, Field(validation_alias="REQUEST_TIMEOUT_SECONDS")] = 60.0
+    # A session token is a signature made with this key, so it is required rather
+    # than defaulted: a process that started without one and signed with a
+    # published default would mint tokens anyone could forge.
+    signing_key: Annotated[SecretStr, Field(validation_alias="AUTH_SIGNING_KEY")]
+    # Both auth names are stated for the reason `request_timeout` gives: the
+    # default `SIGNING_KEY` and `ACCOUNT_STORE_PATH` the field names derive are
+    # not the names documented, and a value read under the wrong name then
+    # silently defaulted is not an error anyone would see.
+    account_store_path: Annotated[Path, Field(validation_alias="AUTH_STORE_PATH")] = Path(
+        "data/users/users.json"
+    )
 
     @model_validator(mode="before")
     @classmethod

@@ -13,6 +13,7 @@ the environment this test built.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from pydantic import SecretStr
@@ -25,6 +26,7 @@ VALID = {
     "NVIDIA_BASE_URL": "https://integrate.api.nvidia.com/v1",
     "PORT": "8000",
     "REQUEST_TIMEOUT_SECONDS": "30",
+    "AUTH_SIGNING_KEY": "a-signing-key-for-config-tests",
 }
 
 ALL_KEYS = [
@@ -33,6 +35,8 @@ ALL_KEYS = [
     "NVIDIA_BASE_URL",
     "PORT",
     "REQUEST_TIMEOUT_SECONDS",
+    "AUTH_SIGNING_KEY",
+    "AUTH_STORE_PATH",
     "NVIDIA_EMBEDDING_MODEL",
     "HOST",
     "CATALOGUE_PATH",
@@ -63,9 +67,12 @@ def test_loads_the_required_values() -> None:
     assert str(settings_.base_url) == VALID["NVIDIA_BASE_URL"]
     assert settings_.port == 8000
     assert settings_.request_timeout == 30.0
+    assert settings_.signing_key == SecretStr(VALID["AUTH_SIGNING_KEY"])
 
 
-@pytest.mark.parametrize("name", ["NVIDIA_API_KEY", "NVIDIA_MODEL", "NVIDIA_BASE_URL"])
+@pytest.mark.parametrize(
+    "name", ["NVIDIA_API_KEY", "NVIDIA_MODEL", "NVIDIA_BASE_URL", "AUTH_SIGNING_KEY"]
+)
 def test_missing_required_value_fails_the_process(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
     monkeypatch.delenv(name, raising=False)
 
@@ -128,6 +135,29 @@ def test_the_key_is_never_stored_as_plain_text() -> None:
 
     assert isinstance(settings().nvidia_api_key, SecretStr)
     assert VALID["NVIDIA_API_KEY"] not in repr(settings())
+
+
+def test_the_signing_key_is_never_stored_as_plain_text() -> None:
+    """A signing key published anywhere forgeable is a signing key nobody signed:
+    every session token is a signature made with it, so a leak in a traceback or a
+    `repr` is a leak of the ability to mint sessions."""
+
+    assert isinstance(settings().signing_key, SecretStr)
+    assert VALID["AUTH_SIGNING_KEY"] not in repr(settings())
+
+
+def test_the_account_store_defaults_to_the_data_directory() -> None:
+    """Account records are data like the catalogue, so they live beside it. The
+    default is stated rather than left implicit: a store path that silently
+    changed would strand every account already registered."""
+
+    assert settings().account_store_path == Path("data/users/users.json")
+
+
+def test_the_account_store_path_is_configurable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AUTH_STORE_PATH", "var/accounts.json")
+
+    assert settings().account_store_path == Path("var/accounts.json")
 
 
 def test_settings_is_read_once_per_process() -> None:

@@ -35,6 +35,11 @@ def settings() -> Settings:
         host="127.0.0.1",
         catalogue_path=Path("data/properties.json"),
         request_timeout=30.0,
+        # Nothing here touches the session tokens, but the field is required so a
+        # process without a signing key fails at startup rather than signing with
+        # a default. The model tests satisfy it and ignore it.
+        signing_key="a-signing-key-for-model-tests",
+        account_store_path=Path("data/users/users.json"),
     )
 
 
