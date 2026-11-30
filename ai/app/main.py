@@ -1,9 +1,9 @@
 """The concierge HTTP API.
 
 Streams the same NDJSON protocol the Next.js route already emits, so the
-browser-side adapter needs no change. Failures are HTTP errors with a reason, not
-an empty stream: a failed answer must not look like a successful one that found
-nothing.
+browser-side adapter needs no change. Failures are streamed as an error event
+with a reason, not as an empty stream: a failed answer must not look like a
+successful one that found nothing.
 """
 
 from __future__ import annotations
@@ -15,16 +15,22 @@ from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from ..agents import build_agent, messages_to_history, stream_answer
-from ..config import load
+from ..agents import build_agent, stream_answer
+from ..config import Settings, load
 
 
 class Turn(BaseModel):
-    """One turn of conversation, as the browser's composer sends it."""
+    """One turn of conversation, as the browser's composer sends it.
+
+    `thread_id` identifies the conversation, not the request. The checkpointer
+    holds the messages, so the client sends an id rather than a copy of its own
+    history — one source of truth for the conversation, and a request that omits
+    a thread id starts a new one rather than silently joining the last.
+    """
 
     message: str = Field(min_length=1, max_length=2000)
+    thread_id: str = ""
     lang: str = "en"
-    history: list[dict[str, str]] = Field(default_factory=list)
     context: str = ""
 
 
@@ -32,14 +38,13 @@ def create_app() -> FastAPI:
     """Build the app. The settings and the agent are resolved once at startup so
     a misconfiguration crashes the process here rather than failing per request."""
 
-    settings = load()
+    settings: Settings = load()
     agent = build_agent(settings)
 
     app = FastAPI(title="Atlas concierge")
 
     @app.post("/api/concierge")
     async def concierge(turn: Turn) -> StreamingResponse:
-        history = messages_to_history(turn.history)
         # The language and the page the question was asked from are the visitor's
         # context. Both are carried in the turn, so a request that omits them is
         # answered without that context rather than with an assumed one.
@@ -51,7 +56,9 @@ def create_app() -> FastAPI:
             # Grounding is enforced by middleware on the agent, so a fabrication
             # raises inside the graph rather than reaching the visitor.
             try:
-                async for text in stream_answer(agent, turn.message, history, preamble):
+                async for text in stream_answer(
+                    agent, turn.message, turn.thread_id or "anonymous", preamble
+                ):
                     yield (json.dumps({"kind": "delta", "text": text}) + "\n").encode()
             except Exception as exc:
                 yield (json.dumps({"kind": "end", "stop": "error", "error": str(exc)}) + "\n").encode()

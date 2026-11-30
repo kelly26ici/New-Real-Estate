@@ -2,22 +2,28 @@
 
 `create_deep_agent` supplies the middleware (planning, filesystem, delegation);
 what this module configures is the model, the tool the answer must be grounded
-in, and the prompt. The catalogue is read through a tool rather than pasted into
-the prompt, so a listing the model never saw cannot be cited and the grounding is
-enforced by the graph, not by the prompt asking nicely.
+in, the prompt, and the checkpointer that holds the conversation. The catalogue
+is read through a tool rather than pasted into the prompt, so a listing the
+model never saw cannot be cited and the grounding is enforced by the graph, not
+by the prompt asking nicely.
 """
 
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from typing import Any
 
 from deepagents import create_deep_agent
+from langgraph.checkpoint.memory import MemorySaver
 
 from ..config import Settings
 from ..middleware import GroundingMiddleware
 from ..models import SYSTEM_PROMPT, create_model
 from ..tools.properties import build_search_tool, load_catalogue
+
+# One checkpointer for the process. It is the conversation's store of record: a
+# turn's messages are read back from here on the next turn, so the client sends a
+# thread id rather than a copy of its own history.
+CHECKPOINTER = MemorySaver()
 
 
 def build_agent(settings: Settings):
@@ -25,8 +31,9 @@ def build_agent(settings: Settings):
 
     The grounding middleware is attached here rather than enforced by the prompt,
     so an answer naming a listing the catalogue does not contain fails instead of
-    reaching the visitor. There are no approvals to wait for: the only tool is
-    read-only and the filesystem tools the deep agent supplies are not used.
+    reaching the visitor. The checkpointer is required for the thread id to mean
+    anything: without it every invocation is isolated and the second question of
+    a conversation has no memory of the first.
     """
 
     return create_deep_agent(
@@ -34,51 +41,38 @@ def build_agent(settings: Settings):
         tools=[build_search_tool(settings.catalogue_path)],
         system_prompt=SYSTEM_PROMPT,
         middleware=[GroundingMiddleware(load_catalogue(settings.catalogue_path))],
-        checkpointer=None,
+        checkpointer=CHECKPOINTER,
     )
 
 
 async def stream_answer(
     agent,
     question: str,
-    history: list[dict[str, str]],
+    thread_id: str,
     preamble: str = "",
 ) -> AsyncIterator[str]:
     """Yield the answer's text as it is produced.
 
-    `astream_events(version="v3")` is the LangGraph streaming protocol; only
-    `on_chat_model_stream` text deltas are forwarded, so a tool call never
-    appears in the prose the visitor reads. A chunk that is not a text delta is
-    skipped rather than guessed at.
+    `astream_events(version="v3")` returns a stream object, not a flat iterator
+    of event dicts. `stream.messages` is the projection of chat-model output: one
+    message stream per model call, and `message.text` yields text deltas only.
+    Reading that projection is what keeps a tool call out of the prose the
+    visitor reads — a tool call arrives on `stream.tool_calls`, which is never
+    iterated here.
     """
 
-    messages: list[dict[str, str]] = [*history]
+    messages: list[dict[str, str]] = []
     if preamble:
         messages.append({"role": "system", "content": preamble})
     messages.append({"role": "user", "content": question})
 
-    async for event in agent.astream_events(
+    stream = await agent.astream_events(
         {"messages": messages},
         version="v3",
-    ):
-        if event.get("event") != "on_chat_model_stream":
-            continue
-        chunk = event.get("data", {}).get("chunk")
-        text = getattr(chunk, "content", None)
-        if isinstance(text, str) and text:
-            yield text
+        config={"configurable": {"thread_id": thread_id}},
+    )
 
-
-def messages_to_history(messages: list[dict[str, Any]]) -> list[dict[str, str]]:
-    """Keep only the roles the provider accepts, in order."""
-
-    out: list[dict[str, str]] = []
-    for m in messages:
-        role = m.get("role")
-        if role not in ("user", "assistant"):
-            continue
-        content = m.get("content")
-        text = content if isinstance(content, str) else ""
-        if text.strip():
-            out.append({"role": role, "content": text})
-    return out
+    async for message in stream.messages:
+        async for delta in message.text:
+            if delta:
+                yield delta

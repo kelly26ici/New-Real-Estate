@@ -8,6 +8,9 @@ dependencies = [
     "fastapi>=0.115.0",
     "langchain>=0.3.0",
     "langchain-nvidia-ai-endpoints>=0.3.0",
+    # The checkpointer the concierge's threads live in, and the streaming
+    # projections `astream_events(version="v3")` exposes.
+    "langgraph>=0.2.0",
     "uvicorn>=0.32.0",
 ]
 
