@@ -41,6 +41,9 @@ ALL_KEYS = [
     "HOST",
     "CATALOGUE_PATH",
     "CONCIERGE_PROVIDER_URL",
+    "WEBAUTHN_RP_ID",
+    "WEBAUTHN_RP_NAME",
+    "WEBAUTHN_ORIGINS",
 ]
 
 
@@ -211,3 +214,44 @@ def test_blank_optional_values_fall_back_to_the_default(monkeypatch: pytest.Monk
 
     assert loaded.host == "127.0.0.1"
     assert loaded.embedding_model == "nvidia/nv-embedqa-e5-v5"
+
+
+def test_the_passkey_deployment_defaults_to_localhost() -> None:
+    loaded = settings()
+
+    assert loaded.webauthn_rp_id == "localhost"
+    assert loaded.webauthn_rp_name == "Atlas"
+    assert loaded.webauthn_origins == ["http://localhost:3000"]
+
+
+def test_the_passkey_deployment_is_configurable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("WEBAUTHN_RP_ID", "atlas.example")
+    monkeypatch.setenv("WEBAUTHN_RP_NAME", "Atlas Real Estate")
+    monkeypatch.setenv("WEBAUTHN_ORIGINS", "https://atlas.example, https://www.atlas.example")
+
+    loaded = settings()
+
+    assert loaded.webauthn_rp_id == "atlas.example"
+    assert loaded.webauthn_rp_name == "Atlas Real Estate"
+    assert loaded.webauthn_origins == ["https://atlas.example", "https://www.atlas.example"]
+
+
+def test_a_blank_origin_is_not_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A trailing comma is how someone edits the line, and an empty origin in the
+    list would be one the browser can never report."""
+
+    monkeypatch.setenv("WEBAUTHN_ORIGINS", "https://atlas.example,")
+
+    assert settings().webauthn_origins == ["https://atlas.example"]
+
+
+def test_an_origin_that_is_not_a_url_fails_the_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An origin the browser will never send is a misconfiguration that would refuse
+    every sign-in with an error naming a check rather than the cause."""
+
+    monkeypatch.setenv("WEBAUTHN_ORIGINS", "localhost:3000")
+
+    with pytest.raises(ConfigError) as raised:
+        settings()
+
+    assert "must be an http(s) origin" in str(raised.value)

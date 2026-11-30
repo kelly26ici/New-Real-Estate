@@ -12,9 +12,17 @@ from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import urlparse
 
-from pydantic import AliasChoices, AnyHttpUrl, Field, SecretStr, ValidationError, model_validator
+from pydantic import (
+    AliasChoices,
+    AnyHttpUrl,
+    Field,
+    SecretStr,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 from pydantic.networks import UrlConstraints
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 Scheme = UrlConstraints(allowed_schemes=["http", "https"])
 Url = Annotated[AnyHttpUrl, Scheme]
@@ -68,20 +76,42 @@ class Settings(BaseSettings):
     account_store_path: Annotated[Path, Field(validation_alias="AUTH_STORE_PATH")] = Path(
         "data/users/users.json"
     )
+    webauthn_rp_id: Annotated[str, Field(validation_alias="WEBAUTHN_RP_ID")] = "localhost"
+    webauthn_rp_name: Annotated[str, Field(validation_alias="WEBAUTHN_RP_NAME")] = "Atlas"
+    # The origins a browser may really be calling a passkey ceremony from. The
+    # documented env var holds several as one comma-separated line, which
+    # `normalise` splits; each is validated as a URL so a value the browser will
+    # never send refuses the process instead of every sign-in.
+    # `NoDecode` is what makes this a comma-separated line at all: without it the
+    # env source reads a list-typed field as JSON and raises before any validator
+    # can split it, so a documented comma-separated variable would never load.
+    webauthn_origins: Annotated[
+        list[str],
+        NoDecode,
+        Field(validation_alias="WEBAUTHN_ORIGINS"),
+    ] = ["http://localhost:3000"]
+
+    @field_validator("webauthn_origins")
+    @classmethod
+    def each_origin_is_a_url(cls, value: list[str]) -> list[str]:
+        for origin in value:
+            parsed = urlparse(origin)
+            if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                raise ValueError("must be an http(s) origin, such as https://atlas.example")
+        return value
 
     @model_validator(mode="before")
     @classmethod
     def normalise(cls, data: Any) -> Any:
-        """A whitespace-only value is an unset one, and a base URL is a deployment
-        root.
+        """A whitespace-only value is an unset one, a base URL is a deployment root,
+        and a passkey origin list is one comma-separated variable.
 
         `HOST=""` must mean "use the default", and an empty required value must
         fail as missing rather than start a server bound to nothing — dropping
         blank entries gives both without a special case per field.
 
-        `CONCIERGE_PROVIDER_URL` is `.../v1/chat/completions` because the frontend
-        posts there directly, while `ChatNVIDIA` rejects any URL ending in an
-        inference path and appends the path itself.
+        `NVIDIA_BASE_URL` is a deployment root because `ChatNVIDIA` rejects any URL
+        ending in an inference path and appends the path itself.
         """
 
         if not isinstance(data, dict):
@@ -91,6 +121,15 @@ class Settings(BaseSettings):
         for key in ("NVIDIA_BASE_URL", "CONCIERGE_PROVIDER_URL", "base_url"):
             if isinstance(data.get(key), str):
                 data[key] = _deployment_root(data[key])
+        # An origin list is one variable rather than one per origin, because the
+        # person setting them edits a single line: one RP ID is served from
+        # `localhost:3000` for Next.js and `localhost:8000` for this server, and
+        # an entry lost while adding a second origin is a misconfiguration no error
+        # would otherwise name.
+        if isinstance(data.get("WEBAUTHN_ORIGINS"), str):
+            data["WEBAUTHN_ORIGINS"] = [
+                origin.strip() for origin in data["WEBAUTHN_ORIGINS"].split(",") if origin.strip()
+            ]
         return data
 
 
