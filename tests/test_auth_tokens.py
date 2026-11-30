@@ -88,7 +88,8 @@ def test_an_access_token_is_not_accepted_as_a_refresh_token() -> None:
 
 
 def test_a_refresh_token_is_not_accepted_as_an_access_token() -> None:
-    token = issue_refresh_token("user-1", KEY, session_version=1)
+    # The family is irrelevant here: this test is about the token's type.
+    token = issue_refresh_token("user-1", KEY, session_version=1, family="a-family")
 
     with pytest.raises(TokenError, match="not an access token"):
         verify_access_token(token, KEY)

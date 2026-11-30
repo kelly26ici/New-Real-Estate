@@ -108,7 +108,13 @@ def issue_access_token(subject: str, key: str, session_version: int, now: float 
     )
 
 
-def issue_refresh_token(subject: str, key: str, session_version: int, now: float | None = None) -> str:
+def issue_refresh_token(
+    subject: str, key: str, session_version: int, family: str, now: float | None = None
+) -> str:
+    """Issue a refresh token. `family` names the login it came from: a token is
+    single-use, and a second presentation of a rotated one is only detectable as
+    a replay if the rotated tokens can be grouped."""
+
     issued = time.time() if now is None else now
     return sign(
         {
@@ -116,6 +122,7 @@ def issue_refresh_token(subject: str, key: str, session_version: int, now: float
             "sv": session_version,
             "exp": int(issued + REFRESH_TTL_SECONDS),
             "jti": secrets.token_hex(16),
+            "family": family,
             "typ": "refresh",
         },
         key,
