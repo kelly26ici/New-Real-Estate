@@ -20,7 +20,6 @@ its siblings working, and stays invisible to an account that does not own it.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -68,7 +67,7 @@ def challenges(webauthn_settings: WebAuthnSettings) -> PasskeyChallenge:
 def test_a_challenge_is_only_usable_once(challenges: PasskeyChallenge) -> None:
     """A ceremony that completed cannot be replayed with the same challenge."""
 
-    options = json.loads(challenges.registration_options("account", "buyer@example.com", []))
+    options = challenges.registration_options("account", "buyer@example.com", [])
     challenge = base64url_to_bytes(options["challenge"])
 
     assert challenges.take(options["challenge"], "account") == challenge
@@ -82,7 +81,7 @@ def test_a_challenge_belongs_to_the_account_that_started_it(
     """One account cannot finish another account's ceremony, because the challenge
     is keyed by the account it was issued to."""
 
-    options = json.loads(challenges.registration_options("account-a", "a@example.com", []))
+    options = challenges.registration_options("account-a", "a@example.com", [])
 
     with pytest.raises(KeyError):
         challenges.take(options["challenge"], "account-b")
@@ -98,7 +97,7 @@ def test_a_sign_in_ceremony_can_start_before_the_account_is_known(
     the credential itself names the account at the end.
     """
 
-    options = json.loads(challenges.authentication_options([]))
+    options = challenges.authentication_options([])
 
     assert challenges.take(options["challenge"]) == base64url_to_bytes(options["challenge"])
 

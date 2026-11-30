@@ -12,7 +12,7 @@ import json
 import re
 from collections.abc import AsyncIterator
 from dataclasses import asdict
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -20,7 +20,8 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from ..agents import build_agent, stream_answer
-from ..auth.store import AccountError, AccountStore, EmailInUse
+from ..auth.store import Account, AccountError, AccountStore, EmailInUse
+from ..auth.webauthn import InvalidCredential, PasskeyChallenge, WebAuthnSettings
 from ..config import Settings, settings
 
 # The login form's own rule, restated where the request enters the server: the
@@ -67,6 +68,27 @@ class Refresh(BaseModel):
     refresh_token: str = Field(min_length=1)
 
 
+class Registration(BaseModel):
+    """A completed registration ceremony, as the browser posts it back.
+
+    `challenge` is the base64url challenge bounced back by the authenticator,
+    matched against one this process issued. `credential` is the whole
+    `PublicKeyCredential.create()` result, handed to the library intact because
+    it parses the CBOR attestation object and the COSE key itself.
+    """
+
+    credential: dict[str, Any] = Field(min_length=1)
+    challenge: str = Field(min_length=1)
+
+
+class Authentication(BaseModel):
+    """A completed sign-in ceremony. The same two values, verified against a
+    public key this server already holds."""
+
+    credential: dict[str, Any] = Field(min_length=1)
+    challenge: str = Field(min_length=1)
+
+
 def create_app(config: Settings | None = None) -> FastAPI:
     """Build the app. The settings and the agent are resolved once at startup so
     a misconfiguration crashes the process here rather than failing per request.
@@ -83,6 +105,16 @@ def create_app(config: Settings | None = None) -> FastAPI:
     loaded: Settings = config or settings()
     agent = build_agent(loaded)
     store = AccountStore(loaded.account_store_path, loaded.signing_key.get_secret_value())
+    # Built here beside the store for the reason the store is: the deployment is
+    # read once at startup, so a passkey ceremony runs against the domain the
+    # server actually speaks for rather than one a request could name.
+    passkeys = PasskeyChallenge(
+        WebAuthnSettings(
+            rp_id=loaded.webauthn_rp_id,
+            rp_name=loaded.webauthn_rp_name,
+            origins=loaded.webauthn_origins,
+        )
+    )
 
     app = FastAPI(title="Atlas concierge")
 
@@ -192,7 +224,118 @@ def create_app(config: Settings | None = None) -> FastAPI:
         store.revoke(body.refresh_token)
         return {"status": "signed out"}
 
+    # -- passkeys -----------------------------------------------------------
+    #
+    # `options` is returned as a JSON string because that is what the browser's
+    # `credentials` API takes: the client passes it straight to
+    # `navigator.credentials.create()`, and re-encoding a value that is already
+    # JSON is a second parser to get wrong.
+
+    @app.post("/api/auth/webauthn/register/options")
+    async def registration_options(
+        authorization: Annotated[str, Header(alias="Authorization")] = "",
+    ) -> dict[str, object]:
+        """What the browser needs to create a passkey for the signed-in account.
+
+        A session is required because the credential is bound to an account, and
+        a ceremony nobody is signed in for would bind it to nobody. The
+        credentials this account already has are excluded, so an authenticator
+        holding one of them is told rather than creating a duplicate.
+        """
+
+        account = signed_in(store, authorization, "Sign in to add a passkey.")
+        options = passkeys.registration_options(
+            account.id,
+            account.email,
+            [credential["credential_id"] for credential in store.credentials(account.id)],
+        )
+        return {"options": options}
+
+    @app.post("/api/auth/webauthn/register")
+    async def registration(
+        body: Registration,
+        authorization: Annotated[str, Header(alias="Authorization")] = "",
+    ) -> dict[str, object]:
+        """Verify a completed registration and store the credential it produced."""
+
+        account = signed_in(store, authorization, "Sign in to add a passkey.")
+        try:
+            credential_id, public_key, sign_count = passkeys.verify_registration(
+                body.credential, body.challenge, account.id
+            )
+        except InvalidCredential as exc:
+            raise ceremony_failure(exc) from exc
+
+        store.add_passkey(
+            account.id,
+            {
+                "credential_id": credential_id,
+                "public_key": public_key,
+                "sign_count": sign_count,
+                # The browser sends no name for the device, so the account gets a
+                # placeholder rather than a credential it cannot tell apart from
+                # the others in the list it sees.
+                "nickname": "This device",
+            },
+        )
+        return {"status": "registered"}
+
+    @app.post("/api/auth/webauthn/authenticate/options")
+    async def authentication_options() -> dict[str, object]:
+        """What the browser needs to ask for a passkey.
+
+        No session, and no ids to narrow it to: the authenticator finds the
+        credential itself, so a visitor can sign in by passkey alone.
+        """
+
+        return {"options": passkeys.authentication_options([])}
+
+    @app.post("/api/auth/webauthn/authenticate")
+    async def authentication(body: Authentication) -> dict[str, object]:
+        """Verify a completed sign-in and mint the session it asks for."""
+
+        credential_id = (body.credential.get("rawId") or "").strip()
+        stored = store.passkey(credential_id)
+        if stored is None:
+            raise HTTPException(
+                status_code=401, detail="That passkey is not registered to an account."
+            )
+
+        try:
+            verification = passkeys.verify_authentication(
+                body.credential,
+                body.challenge,
+                stored["public_key"],
+                stored["sign_count"],
+            )
+        except InvalidCredential as exc:
+            raise ceremony_failure(exc) from exc
+
+        # Minted here rather than by the account the credential names, because
+        # the ceremony proves the credential and nothing else: `passkey_sign_in`
+        # is the store's own path from a verified credential to a session, and it
+        # records the new sign count in the same step.
+        account, access, refresh = store.passkey_sign_in(stored["credential_id"], verification)
+        return {"account": asdict(account), "access_token": access, "refresh_token": refresh}
+
     return app
+
+
+def signed_in(store: AccountStore, authorization: str, why: str) -> Account:
+    """The account a bearer token names, or a 401 naming why not.
+
+    The token is validated by the store rather than here, so a passkey route and
+    `/api/auth/session` cannot disagree about what makes a credential valid.
+    """
+
+    token = authorization.removeprefix("Bearer ").strip()
+    if not token:
+        raise HTTPException(status_code=401, detail=why)
+
+    try:
+        return store.session(token)
+    except AccountError as exc:
+        raise sign_in_failure(exc) from exc
 
 
 def sign_in_failure(error: AccountError) -> HTTPException:
@@ -205,6 +348,19 @@ def sign_in_failure(error: AccountError) -> HTTPException:
     if isinstance(error, EmailInUse):
         return HTTPException(status_code=409, detail=str(error))
     return HTTPException(status_code=401, detail=str(error))
+
+
+def ceremony_failure(error: InvalidCredential) -> HTTPException:
+    """The HTTP status a refused passkey ceremony means.
+
+    Separate from `sign_in_failure` because a ceremony error is not an account
+    error: the visitor is not necessarily signed in, and a challenge this server
+    never issued is a request that cannot be a ceremony rather than a credential
+    pair that failed. Reusing the account mapper would answer 401, which reads as
+    "sign in" to someone who is either already signed in or trying to.
+    """
+
+    return HTTPException(status_code=400, detail=str(error))
 
 
 def main() -> None:

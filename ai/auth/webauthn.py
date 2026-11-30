@@ -28,11 +28,15 @@ from typing import Any
 from webauthn import (
     generate_authentication_options,
     generate_registration_options,
-    options_to_json,
     verify_authentication_response,
     verify_registration_response,
 )
-from webauthn.helpers import base64url_to_bytes, bytes_to_base64url, generate_challenge
+from webauthn.helpers import (
+    base64url_to_bytes,
+    bytes_to_base64url,
+    generate_challenge,
+    options_to_json_dict,
+)
 from webauthn.helpers.structs import (
     AuthenticatorSelectionCriteria,
     PublicKeyCredentialDescriptor,
@@ -104,8 +108,8 @@ class PasskeyChallenge:
 
     def registration_options(
         self, account_id: str | None, email: str, exclude_ids: list[str]
-    ) -> str:
-        """What `navigator.credentials.create()` needs, as JSON for the browser.
+    ) -> dict[str, Any]:
+        """What `navigator.credentials.create()` needs, as a plain object.
 
         `user_id` is the account id: an opaque handle the browser stores inside the
         credential, so a sign-in names the account without the authenticator ever
@@ -134,50 +138,55 @@ class PasskeyChallenge:
         )
 
         self._remember(options.challenge, account_id)
-        return options_to_json(options)
+        return options_to_json_dict(options)
 
     # -- authentication ------------------------------------------------------
 
-    def authentication_options(self, allow_ids: list[str]) -> str:
-        """What `navigator.credentials.get()` needs, as JSON for the browser.
+    def authentication_options(self, allow_ids: list[str]) -> dict[str, Any]:
+        """What `navigator.credentials.get()` needs, as a plain object.
 
-        No `allow_credentials` means a discoverable-credential sign-in: the
-        authenticator picks the account itself. Naming credential ids narrows it to
-        the ones this account already registered.
+        An empty `allow_credentials` is the discoverable-credential sign-in: the
+        authenticator picks the account itself, which is what lets a visitor sign
+        in by passkey alone. Naming credential ids narrows it to the ones this
+        account already registered. The library turns a falsy list into `[]`, so
+        the empty list is passed through rather than normalised to `None`, which
+        the library would turn straight back into `[]`.
         """
 
         options = generate_authentication_options(
             rp_id=self._settings.rp_id,
             challenge=_new_challenge(),
-            allow_credentials=[_descriptor(i) for i in allow_ids] or None,
+            allow_credentials=[_descriptor(i) for i in allow_ids],
             user_verification=UserVerificationRequirement.REQUIRED,
         )
 
         self._remember(options.challenge, None)
-        return options_to_json(options)
+        return options_to_json_dict(options)
 
     # -- verification --------------------------------------------------------
 
     def verify_registration(
         self,
         credential: dict[str, Any],
-        challenge: bytes,
+        challenge: str,
         account_id: str | None = None,
     ) -> tuple[str, str, int]:
         """Check a completed registration, returning the credential id, its public
         key and the sign count to store.
 
-        The challenge is the one the browser echoed back, matched against a
-        challenge this process issued — that match, not the signature, is what makes
-        the ceremony ours.
+        The challenge is the opaque id the browser echoed back, matched here against
+        the ceremony this process minted rather than decoded by the caller. The
+        bytes the library compares against are the ones that ceremony was issued
+        with, so a string this process never started — including one that is not
+        valid base64url at all — is a refusal rather than a crash.
         """
 
-        self._check(challenge, account_id)
+        challenge_bytes = self._take(challenge, account_id)
 
         try:
             verified = verify_registration_response(
                 credential=credential,
-                expected_challenge=challenge,
+                expected_challenge=challenge_bytes,
                 expected_origin=self._settings.origins,
                 expected_rp_id=self._settings.rp_id,
                 # A passkey is a possession factor, so a registration that was not
@@ -197,17 +206,21 @@ class PasskeyChallenge:
     def verify_authentication(
         self,
         credential: dict[str, Any],
-        challenge: bytes,
+        challenge: str,
         public_key: str,
         sign_count: int,
         account_id: str | None = None,
-    ) -> None:
-        """Check a completed sign-in against the credential the account stored.
+    ) -> int:
+        """Check a completed sign-in against the credential the account stored,
+        returning the sign count to record.
 
         `public_key` and `sign_count` come from the registration record rather than
         from the request, because a response is only verified against a key this
         server holds: accepting a key the browser chose would let anyone sign as
         anyone.
+
+        The challenge is taken and decoded here for the reason `verify_registration`
+        does: a malformed one names no ceremony, so it is a refusal.
 
         The sign count is the cloned-authenticator check. An authenticator that
         reports a count not above the one this server last saw has been copied,
@@ -215,12 +228,12 @@ class PasskeyChallenge:
         it produces the same value.
         """
 
-        self._check(challenge, account_id)
+        challenge_bytes = self._take(challenge, account_id)
 
         try:
             verified = verify_authentication_response(
                 credential=credential,
-                expected_challenge=challenge,
+                expected_challenge=challenge_bytes,
                 expected_origin=self._settings.origins,
                 expected_rp_id=self._settings.rp_id,
                 credential_public_key=base64url_to_bytes(public_key),
@@ -236,6 +249,8 @@ class PasskeyChallenge:
             raise InvalidCredential(
                 "This passkey reported a sign count it already used, so it may have been copied."
             )
+
+        return verified.new_sign_count
 
     # -- the store itself ----------------------------------------------------
 
@@ -262,17 +277,23 @@ class PasskeyChallenge:
         self._challenges.pop(opaque_id)
         return stored.value
 
-    def _check(self, challenge: bytes, account_id: str | None) -> None:
-        """A challenge is only usable by the account the ceremony was started for.
+    def _take(self, challenge: str, account_id: str | None) -> bytes:
+        """The bytes of a ceremony this process started, named by its opaque id.
 
-        A registration for a signed-in account is matched against that account; a
+        The browser echoes the challenge back as the base64url string it was
+        given, which is the id the ceremony was filed under, so the bytes come
+        from the store rather than from re-decoding the request: a string this
+        process never issued cannot be decoded into the challenge it claims.
+
+        A challenge is only usable by the account the ceremony was started for. A
+        registration for a signed-in account is matched against that account; a
         sign-in has no account when it begins, so it matches `None`. Every other
         combination is a ceremony this process did not start for that caller, and
         refuses the ceremony before a signature is looked at.
         """
 
         try:
-            self.take(bytes_to_base64url(challenge), account_id)
+            return self.take(challenge, account_id)
         except KeyError as exc:
             raise InvalidCredential("That passkey ceremony was not started here.") from exc
 
