@@ -38,8 +38,11 @@ def create_app() -> FastAPI:
     """Build the app. The settings and the agent are resolved once at startup so
     a misconfiguration crashes the process here rather than failing per request."""
 
-    settings: Settings = settings()
-    agent = build_agent(settings)
+    # The local is deliberately not named `settings`: an assignment makes that
+    # name local to the whole function body, so `settings()` on its own
+    # right-hand side would read an unbound local.
+    config: Settings = settings()
+    agent = build_agent(config)
 
     app = FastAPI(title="Atlas concierge")
 
@@ -80,8 +83,8 @@ def main() -> None:
 
     import uvicorn
 
-    settings = settings()
-    uvicorn.run(create_app(), host=settings.host, port=settings.port)
+    config = settings()
+    uvicorn.run(create_app(), host=config.host, port=config.port)
 
 
 if __name__ == "__main__":
