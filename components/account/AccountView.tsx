@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Info, Trash2 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
+import { currentAccount } from "@/lib/api/auth";
 import { fetchProperties } from "@/lib/api/client";
 import { useAsync, useFormat } from "@/lib/hooks";
 import { fmt } from "@/lib/i18n";
@@ -156,17 +157,33 @@ function Viewings() {
 function Profile() {
   const { t, lang } = useApp();
   const a = t.admin.account;
-  const [name, setName] = useState(a.sampleName);
-  const [email, setEmail] = useState("member@example.com");
+  const who = useAsync("account", async () => currentAccount());
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [seeded, setSeeded] = useState(false);
   const [language, setLanguage] = useState<string>(lang);
   const [currency, setCurrency] = useState("USD");
   const [saved, setSaved] = useState(false);
   const submit = (e: FormEvent) => { e.preventDefault(); setSaved(true); };
   const change = <T,>(set: (v: T) => void) => (v: T) => { set(v); setSaved(false); };
+
+  // Seed the fields from the real account once, then leave the visitor's edits alone.
+  // A failure to read the session stays empty rather than inventing a name.
+  if (!seeded && !who.loading) {
+    setSeeded(true);
+    if (who.data?.ok) {
+      setName(who.data.account?.email?.split("@")[0] ?? "");
+      setEmail(who.data.account?.email ?? "");
+    }
+  }
+
   return (
     <form onSubmit={submit} className="grid max-w-xl gap-5">
       <h2 className="display h-md">{a.profileTitle}</h2>
       <p className="annot border-s-2 border-copper ps-3">{a.profileNote}</p>
+      {!who.loading && who.data && !who.data.ok && (
+        <p role="alert" className="err">{who.data.error}</p>
+      )}
       <div><label className="label" htmlFor="pf-name">{a.name}</label>
         <input id="pf-name" className="field" value={name} onChange={(e) => change(setName)(e.target.value)} autoComplete="off" /></div>
       <div><label className="label" htmlFor="pf-email">{a.email}</label>

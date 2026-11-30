@@ -38,7 +38,7 @@ export const admin = {
     eyebrow: "Your account",
     title: "Account dashboard",
     intro: "A preview of how a signed-in area could look.",
-    banner: "Demo account — sample data, no real backend.",
+    banner: "Signed in as the account above. Saved properties and searches come from this browser; viewing requests are sample data.",
     navLabel: "Account sections",
     nav: {
       overview: "Overview",
@@ -75,7 +75,7 @@ export const admin = {
       { title: "Skyline penthouse (sample)", when: "19 Nov 2026 · Evening", mode: "video" },
     ],
     profileTitle: "Profile and preferences",
-    profileNote: "Edits stay in this page's memory (demo) and are not saved anywhere.",
+    profileNote: "Your name and email come from your account. Display preferences stay in this page and are not saved anywhere.",
     name: "Full name",
     email: "Email",
     language: "Language",
