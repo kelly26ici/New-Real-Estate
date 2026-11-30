@@ -28,39 +28,37 @@ import json
 import os
 import threading
 import uuid
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from .errors import AccountError, EmailInUse, InvalidCredentials, SessionRevoked
 from .passwords import hash_password, verify_password
 from .tokens import issue_access_token, issue_refresh_token, verify_access_token, verify_refresh_token
 
-
-class AccountError(Exception):
-    """A sign-in attempt that did not succeed. The message is safe to show the
-    visitor; it never says which of the two reasons it was."""
-
-
-class InvalidCredentials(AccountError):
-    """The email is unknown or the password is wrong. Both are the same error."""
-
-
-class EmailInUse(AccountError):
-    """The email already has an account."""
+__all__ = [
+    "Account",
+    "AccountError",
+    "AccountStore",
+    "EmailInUse",
+    "InvalidCredentials",
+    "SessionRevoked",
+]
 
 
-class SessionRevoked(AccountError):
-    """The token family was revoked, so nothing issued under it is still valid."""
-
-
+@dataclass
 class Account:
-    """One person, without the secret fields."""
+    """One person, without the secret fields.
 
-    __slots__ = ("id", "email", "session_version")
+    A dataclass because these three values are the whole of the account's public
+    shape: the HTTP layer serialises it with `dataclasses.asdict`, so declaring
+    it as data removes a hand-written `__init__` and keeps the response contract
+    in one place rather than restated per route.
+    """
 
-    def __init__(self, id: str, email: str, session_version: int) -> None:  # noqa: A002
-        self.id = id
-        self.email = email
-        self.session_version = session_version
+    id: str
+    email: str
+    session_version: int
 
 
 class AccountStore:
@@ -100,7 +98,7 @@ class AccountStore:
             if any(user["email"] == normalised for user in data["users"]):
                 raise EmailInUse("That email already has an account.")
 
-            account = Account(uuid.uuid4().hex, normalised, 0)
+            account = Account(id=uuid.uuid4().hex, email=normalised, session_version=0)
             data["users"].append(
                 {
                     "id": account.id,
@@ -216,4 +214,6 @@ class AccountStore:
 
     @staticmethod
     def _to_account(record: dict[str, Any]) -> Account:
-        return Account(record["id"], record["email"], record["session_version"])
+        return Account(
+            id=record["id"], email=record["email"], session_version=record["session_version"]
+        )

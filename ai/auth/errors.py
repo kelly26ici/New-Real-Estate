@@ -1,0 +1,38 @@
+"""The one exception hierarchy for a sign-in attempt that did not succeed.
+
+Both the tokens and the store raise from here, so a failed token is a failed
+sign-in rather than an unrelated type the caller cannot catch: the store
+documents its return as "the account an access token names, or `AccountError`
+naming why not", and a token that fails verification is one of those reasons. A
+second hierarchy standing beside it would leave `except AccountError` catching
+nothing a `verify_*` call raises, and the error would travel out of the ASGI app
+as an unhandled exception instead of the 401 the visitor should see.
+
+The messages are safe to show a visitor: naming the reason a token was rejected
+says nothing about whether any account exists, which is the disclosure the store
+exists to prevent.
+"""
+
+from __future__ import annotations
+
+
+class AccountError(Exception):
+    """A sign-in attempt that did not succeed. The message is safe to show the
+    visitor; it never says which of the two reasons it was."""
+
+
+class InvalidCredentials(AccountError):
+    """The email is unknown or the password is wrong. Both are the same error."""
+
+
+class EmailInUse(AccountError):
+    """The email already has an account."""
+
+
+class SessionRevoked(AccountError):
+    """The token family was revoked, so nothing issued under it is still valid."""
+
+
+class TokenError(AccountError):
+    """A token that is malformed, expired, signed with the wrong key, or issued
+    under a superseded session version. Raised with the reason."""

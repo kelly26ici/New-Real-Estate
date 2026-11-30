@@ -19,14 +19,11 @@ import time
 import uuid
 from typing import Any
 
+from .errors import TokenError
+
 _ALGORITHM = "HS256"
 ACCESS_TTL_SECONDS = 900
 REFRESH_TTL_SECONDS = 60 * 60 * 24 * 14
-
-
-class TokenError(Exception):
-    """A token that is malformed, expired, signed with the wrong key, or issued
-    under a superseded session version. Raised with the reason."""
 
 
 def _b64url(raw: bytes) -> str:
