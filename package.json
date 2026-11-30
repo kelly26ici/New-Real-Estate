@@ -36,6 +36,7 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "i18n:check": "next typegen && node scripts/check-dict-parity.mjs",
+    "catalogue": "node scripts/build-catalogue.mjs",
     "tokens:check": "node eslint-rules/check-globals-css.mjs",
     "tokens:rehash": "node eslint-rules/check-globals-css.mjs --rehash"
   },
