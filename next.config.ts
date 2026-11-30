@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withAui } from "@assistant-ui/next";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
@@ -17,4 +18,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withAui(nextConfig);

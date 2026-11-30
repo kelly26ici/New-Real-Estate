@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Heart, Menu, Moon, Scale, Search, Sun, X } from "lucide-react";
+import { Heart, Menu, Moon, Scale, Search, Sparkles, Sun, X } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { locales } from "@/lib/i18n/config";
+import { ConciergeSidebar } from "@/components/assistant-ui/ConciergeSidebar";
 
 export function ThemeToggle({ className = "" }: { className?: string }) {
   const { theme, setTheme, t } = useApp();
@@ -46,6 +47,7 @@ export function Header() {
   const { t, href, lang, favorites, compare } = useApp();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -111,6 +113,7 @@ export function Header() {
             </Link>
             <LangSwitch className="hidden sm:inline-flex" />
             <ThemeToggle />
+            <button type="button" className="icon-btn" aria-label={t.common.conciergeOpen} onClick={() => setAsking(true)}><Sparkles size={18} /></button>
             <button type="button" className="icon-btn lg:hidden" aria-expanded={open} aria-controls="mobile-nav" aria-label={t.common.menu} onClick={() => setOpen(true)}><Menu size={18} /></button>
           </div>
         </div>
@@ -124,6 +127,14 @@ export function Header() {
         </div>
         <nav className="wrap grid gap-8 pb-16 pt-4 md:grid-cols-2" aria-label={t.nav.primary}>
           <ol className="grid gap-1">
+            {/* Not a Link: the concierge opens over the page rather than routing,
+                so it leaves the navigation list and joins the icon cluster. */}
+            <li>
+              <button type="button" onClick={() => { setOpen(false); setAsking(true); }} className="group flex w-full items-baseline gap-4 border-b border-line py-3 text-start">
+                <span className="annot !text-copper"><Sparkles size={13} aria-hidden /></span>
+                <span className="display h-md">{t.common.concierge}</span>
+              </button>
+            </li>
             {primary.map((n, i) => (
               <li key={n.to}>
                 <Link onClick={() => setOpen(false)} href={href(n.to)} className="group flex items-baseline gap-4 border-b border-line py-3">
@@ -140,6 +151,7 @@ export function Header() {
           </ul>
         </nav>
       </div>
+      <ConciergeSidebar open={asking} onClose={() => setAsking(false)} />
     </>
   );
 }

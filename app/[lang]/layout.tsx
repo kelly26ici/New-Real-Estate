@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { Fraunces, Manrope, Noto_Naskh_Arabic, IBM_Plex_Sans_Arabic, Geist_Mono } from "next/font/google";
 import "../globals.css";
 import { AppProvider } from "@/components/providers/AppProvider";
+import { ConciergeRuntime } from "@/lib/ai/runtime";
+import { ConciergePageContext } from "@/components/assistant-ui/useConciergeContext";
+import { ConciergeDataRenderers } from "@/components/assistant-ui/ConciergeThread";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { CompareTray } from "@/components/layout/CompareTray";
@@ -46,7 +49,8 @@ export const viewport: Viewport = {
 };
 
 // Runs before first paint: resolves the stored / system theme so there is no flash.
-const themeScript = `(function(){try{var p=localStorage.getItem('atlas-theme');p=p?JSON.parse(p):'system';var d=p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light'}catch(e){}try{var s=location.pathname.split('/').filter(Boolean);if(s.length<=1&&!sessionStorage.getItem('atlas-intro')&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.dataset.intro='1'}catch(e){}})()`;
+// Sets both the Atlas attribute selector and the `dark` class assistant-ui's elements read.
+const themeScript = `(function(){try{var p=localStorage.getItem('atlas-theme');p=p?JSON.parse(p):'system';var d=p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);var e=document.documentElement;e.dataset.theme=d?'dark':'light';e.classList.toggle('dark',d)}catch(e){}try{var s=location.pathname.split('/').filter(Boolean);if(s.length<=1&&!sessionStorage.getItem('atlas-intro')&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.dataset.intro='1'}catch(e){}})()`;
 
 export default async function RootLayout({ children, params }: LayoutProps<"/[lang]">) {
   const { lang } = await params;
@@ -63,15 +67,30 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
       </head>
       <body>
         <AppProvider lang={lang} dict={dict}>
-          <a href="#main" className="skip-link">{dict.common.skipToContent}</a>
-          <Header />
-          <main id="main">{children}</main>
-          <Footer />
-          <CompareTray />
-          <FxRoot />
-          <CursorFx />
-          <ScrollRuler />
-          <Preloader />
+          {/* The concierge runtime wraps the whole shell, not the panel: page
+              components register their page context on it, and they are outside
+              the panel. Mounted once here, so closing and reopening the sidebar
+              does not rebuild the thread. */}
+          <ConciergeRuntime lang={lang}>
+            <a href="#main" className="skip-link">{dict.common.skipToContent}</a>
+            {/* Registers the page's route, filters and comparison list on the
+                runtime above. It must be inside the provider, and outside the
+                sidebar, to be able to register at all. */}
+            <ConciergePageContext />
+            {/* Registers the `atlas_filters` data-part renderer on the runtime
+                above. `Thread` resolves data parts through the runtime's
+                registry, not the message component's local map, so this has to
+                live at runtime scope rather than inside the sidebar. */}
+            <ConciergeDataRenderers />
+            <Header />
+            <main id="main">{children}</main>
+            <Footer />
+            <CompareTray />
+            <FxRoot />
+            <CursorFx />
+            <ScrollRuler />
+            <Preloader />
+          </ConciergeRuntime>
         </AppProvider>
       </body>
     </html>

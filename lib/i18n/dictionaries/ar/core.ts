@@ -60,6 +60,27 @@ export const common: typeof En.common = {
   scheduleViewing: "حدد موعد معاينة",
   requestInfo: "اطلب مزيداً من المعلومات",
   saveCount: "{n} محفوظ",
+
+  /* الكونسيرج — أسئلة الزوار عن العقارات. النصوص قصيرة بقصد: زر `.btn`
+     لا يلتفّ (app/globals.css:160)، فأي نصّ طويل يخرج عن حدود الزر. */
+  concierge: "الكونسيرج",
+  conciergeOpen: "اسأل أطلس",
+  conciergeClose: "إنهاء المحادثة",
+  conciergePlaceholder: "اسأل عن حيّ أو نطاق سعر أو تصميم…",
+  conciergeSend: "اسأل",
+  conciergeStop: "إيقاف",
+  conciergeThinking: "يقرأ الكتالوج…",
+  conciergeHint: "{n} عقار تظهر في هذا العرض التجريبي. لا شيء هنا عرض حقيقي.",
+  conciergeEmptyTitle: "اسأل أطلس عن منزل",
+  conciergeEmptyBody: "جرّب «ثلاث غرف نوم تحت مليون في الحي القديم» أو اسأل عم يحتوي الكتالوج.",
+  conciergeNoMatchTitle: "لا شيء في الكتالوج يطابق ذلك",
+  conciergeNoMatchBody: "وسّع نطاق السعر، أو أزل أحد عوامل التصفية، أو اسأل عن حيّ باسمه.",
+  conciergeRef: "رقم.",
+  conciergeSource: "المصدر",
+  conciergeDemo: "إجابة محاكاة",
+  conciergeApplyFilters: "شاهد هذه العقارات",
+  conciergeTrimmed: "حُذفت الرسائل السابقة للحفاظ على إجابة موجزة.",
+  conciergeNetwork: "لم يُجب الكونسيرج. تحقق من الاتصال وحاول مرة أخرى.",
 };
 
 export const nav: typeof En.nav = {

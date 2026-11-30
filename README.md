@@ -196,6 +196,8 @@ The app runs out of the box on bundled demo data. Copy [`.env.example`](.env.exa
 | `INQUIRY_WEBHOOK_URL` | server | Optional webhook to forward form submissions |
 | `NEXT_PUBLIC_CURRENCY` | public | Default display currency (ISO 4217, default `USD`) |
 | `NEXT_PUBLIC_MAP_PROVIDER` | public | Map provider switch (default `demo`) |
+| `CONCIERGE_PROVIDER_URL` | server | Optional OpenAI-compatible chat endpoint for the concierge — set with `CONCIERGE_API_KEY` to route answers through it |
+| `CONCIERGE_API_KEY` | server | Bearer token for the concierge provider (never exposed to the browser) |
 
 ## Deployment
 
