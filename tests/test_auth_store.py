@@ -112,6 +112,34 @@ def test_a_token_for_a_deleted_account_is_not_accepted(store: AccountStore) -> N
         store.session(access)
 
 
+def test_revoking_a_family_ends_every_token_in_it(store: AccountStore) -> None:
+    """Signing out must end the session on the server, not only clear the
+    client's copy: a token the browser kept is a token that still works."""
+
+    account, access, refresh = an_account(store)
+
+    store.revoke(refresh)
+
+    with pytest.raises(SessionRevoked):
+        store.session(access)
+    with pytest.raises(SessionRevoked):
+        store.refresh(refresh)
+
+
+def test_revoking_one_session_leaves_another_account_signed_in(store: AccountStore) -> None:
+    """A session version is per account. Bumping one must not sign out everyone,
+    and a token from another login must still verify."""
+
+    _, access, first_refresh = an_account(store)
+    _, other_access, _ = store.register("other@example.com", "another password entirely")
+
+    store.revoke(first_refresh)
+
+    with pytest.raises(SessionRevoked):
+        store.session(access)
+    assert store.session(other_access).id
+
+
 def test_a_write_that_fails_leaves_the_previous_state(store: AccountStore, tmp_path, monkeypatch) -> None:
     """A half-written file would be a half-written account. The write goes to a
     temporary file and then replaces the real one, so a failure before the

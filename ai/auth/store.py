@@ -195,6 +195,25 @@ class AccountStore:
             ),
         )
 
+    def revoke(self, refresh_token: str) -> None:
+        """End the session a refresh token belongs to, on the server.
+
+        Signing out has to work without the client's cooperation: a token the
+        browser kept is still a token the server would honour, so the family is
+        dropped and the session version is bumped — the same two writes the
+        replay branch makes when a token is stolen.
+        """
+
+        claims = verify_refresh_token(refresh_token, self._signing_key)
+
+        with self._lock:
+            data = self._read()
+            record = next((user for user in data["users"] if user["id"] == claims["sub"]), None)
+            if record is not None and record["session_version"] == claims["sv"]:
+                record["session_version"] += 1
+                data["refresh"] = [entry for entry in data["refresh"] if entry["family"] != claims["family"]]
+                self._write(data)
+
     @staticmethod
     def _to_account(record: dict[str, Any]) -> Account:
         return Account(record["id"], record["email"], record["session_version"])
