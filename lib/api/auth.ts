@@ -40,8 +40,9 @@ const signIn = async (path: string, body: unknown): Promise<SignInOutcome> => {
 
 export const signInWithPassword = (email: string, password: string) =>
   signIn("/api/auth/login", { email, password });
-export const register = (email: string, password: string) =>
-  signIn("/api/auth/register", { email, password });
+/** Registration also sends a name, which sign-in does not ask for. */
+export const register = (email: string, password: string, name: string) =>
+  signIn("/api/auth/register", { email, password, name });
 export const signOut = () => fetch("/api/auth/logout", { method: "POST" });
 
 /**
@@ -58,7 +59,7 @@ export const currentAccount = async (): Promise<
   try {
     const res = await fetch("/api/auth/session", { headers: { Accept: "application/json" } });
     if (res.status === 401) return { ok: true, account: null };
-    const json = (await res.json()) as { ok?: boolean; account?: Account };
+    const json = (await res.json()) as { ok?: boolean; account?: Account | null; error?: string };
     if (res.ok) return { ok: true, account: json.account ?? null };
     return { ok: false, error: json.error ?? "unknown" };
   } catch {

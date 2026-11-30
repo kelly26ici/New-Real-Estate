@@ -5,9 +5,9 @@
  * Three reasons this indirection exists rather than the browser calling
  * `ai/app/main.py` directly:
  *
- * 1. **The tokens never reach the browser.** The refresh token lives in an
- *    `HttpOnly` cookie, so a script running on the page cannot read it. A token
- *    in `localStorage` would be one XSS away from exfiltration.
+ * 1. **The tokens never reach the browser.** They live in `HttpOnly` cookies, so
+ *    a script running on the page cannot read them. A token in `localStorage`
+ *    would be one XSS away from exfiltration.
  * 2. **The signing key and the store never leave the server.** `ai/` holds the
  *    account file; nothing here exposes its path or its contents.
  * 3. **One origin.** The browser's requests are same-origin, which is what makes
@@ -18,13 +18,9 @@
  * a credential was wrong, and a reworded message would be a second, inconsistent
  * version of a rule decided in one place.
  */
-import { apiConfig } from "./config";
 
 /** Where the Python server listens. Server-only; never prefixed with NEXT_PUBLIC_. */
 const PYTHON_ORIGIN = process.env.AI_SERVER_URL ?? "http://127.0.0.1:8000";
-
-/** Protected by the cookie the proxy sets, so the browser cannot forge it. */
-export const SESSION_COOKIE = "atlas_refresh";
 
 interface AccountPayload {
   id: string;
@@ -38,15 +34,34 @@ export interface UpstreamResult {
   account?: AccountPayload;
   /** The store's message, already safe to show a visitor. */
   error?: string;
+  /**
+   * The refresh token, for the proxy to park in the cookie. It stops at the
+   * proxy: no route that returns JSON to the browser includes it.
+   */
+  refreshToken?: string;
+  /** The access token, for the proxy to attach to the next upstream call. */
+  accessToken?: string;
 }
 
-export async function callAuth(path: string, body?: unknown, refreshToken?: string): Promise<UpstreamResult> {
+/**
+ * One call to the Python server.
+ *
+ * `token` is whatever that route needs — the access token for a session lookup,
+ * or nothing at all for a sign-in — and it travels in the `Authorization`
+ * header, because that endpoint reads a bearer token and a body field would
+ * never reach it.
+ */
+export async function callAuth(
+  path: string,
+  body?: unknown,
+  token?: string,
+): Promise<UpstreamResult> {
   const res = await fetch(`${PYTHON_ORIGIN}${path}`, {
     method: body === undefined ? "GET" : "POST",
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json",
-      ...(refreshToken ? { Authorization: `Bearer ${refreshToken}` } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -61,10 +76,11 @@ export async function callAuth(path: string, body?: unknown, refreshToken?: stri
   if (!res.ok) {
     return { status: res.status, error: json.error ?? "unknown" };
   }
-  return { status: 200, account: json.account, error: json.error };
+  return {
+    status: 200,
+    account: json.account,
+    error: json.error,
+    refreshToken: json.refresh_token,
+    accessToken: json.access_token,
+  };
 }
-
-/** The refresh token the proxy hands to the Python server with a cookie's value. */
-export const tokenFromCookie = (value: string | undefined) => value;
-
-export const backendConfigured = () => apiConfig.dataSource !== "demo" && Boolean(apiConfig.backendUrl);

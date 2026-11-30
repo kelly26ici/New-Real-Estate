@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Info } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { LocLink } from "@/components/ui/LocLink";
 import { PageHeader } from "@/components/ui/SectionHead";
+import { register as signUp, signInWithPassword } from "@/lib/api/auth";
 
 type Mode = "login" | "register" | "forgot";
 type Errs = Partial<Record<"name" | "email" | "password", string>>;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+/** The server's own sentence, kept verbatim: it is the reason and translates to nothing. */
+type Rejection = { message: string };
 
 function TextField({ label, hint, error, children }: {
   label: string; hint?: string; error?: string;
@@ -35,22 +38,37 @@ export function LoginView() {
   const [password, setPassword] = useState("");
   const [errs, setErrs] = useState<Errs>({});
   const [status, setStatus] = useState<"idle" | "sending" | "ok" | "fail">("idle");
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const [rejection, setRejection] = useState<Rejection | null>(null);
 
-  const switchMode = (m: Mode) => { setMode(m); setErrs({}); setStatus("idle"); };
+  const switchMode = (m: Mode) => { setMode(m); setErrs({}); setStatus("idle"); setRejection(null); };
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
+    setRejection(null);
     const next: Errs = {};
     if (mode === "register" && name.trim().length < 2) next.name = a.errors.name;
     if (!EMAIL_RE.test(email.trim())) next.email = a.errors.email;
     if (mode !== "forgot" && password.length < 8) next.password = a.errors.password;
     setErrs(next);
     if (Object.keys(next).length) { setStatus("fail"); return; }
+
+    // No reset endpoint exists, so this reports that rather than looking done.
+    if (mode === "forgot") { setRejection({ message: a.forgotUnavailable }); setStatus("fail"); return; }
+
     setStatus("sending");
-    // Simulated: nothing is sent, nothing is stored.
-    timer.current = setTimeout(() => setStatus("ok"), 700);
+    const address = email.trim();
+    const result = mode === "register"
+      ? await signUp(address, password, name.trim())
+      : await signInWithPassword(address, password);
+
+    if (!result.ok) {
+      // A refusal is the store's sentence; a network failure is not a refusal and
+      // must not read as one.
+      setRejection({ message: result.error });
+      setStatus("fail");
+      return;
+    }
+    setStatus("ok");
   };
 
   const busy = status === "sending";
@@ -97,7 +115,7 @@ export function LoginView() {
               <form onSubmit={submit} noValidate className="grid gap-5 p-6" aria-busy={busy}>
                 {status === "fail" && (
                   <div role="alert" className="flex gap-3 border border-[#b3321f] p-3 text-sm">
-                    <AlertTriangle size={18} className="shrink-0 text-[#b3321f]" aria-hidden />{a.summary}
+                    <AlertTriangle size={18} className="shrink-0 text-[#b3321f]" aria-hidden />{rejection?.message ?? a.summary}
                   </div>
                 )}
                 {mode === "register" && (
