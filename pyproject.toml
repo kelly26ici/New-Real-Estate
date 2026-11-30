@@ -10,6 +10,7 @@ dependencies = [
     "langchain-nvidia-ai-endpoints>=1.5.0",
     "langgraph>=1.2.24",
     "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.3",
     "uvicorn>=0.55.0",
 ]
 

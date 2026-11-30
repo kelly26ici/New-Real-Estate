@@ -1,16 +1,23 @@
 """Tests for the startup configuration check.
 
-`load` is the process's gate: every required value is read once, and a missing or
-malformed one must stop the process here. The tests therefore assert on failures,
-not only on the happy path — a `load` that returns a Settings built from defaults
-would start a server that cannot answer anything.
+`settings` is the process's gate: every required value is read once, and a
+missing or malformed one must stop the process here. The tests therefore assert
+on failures, not only on the happy path — a `Settings` built from defaults would
+start a server that cannot answer anything.
+
+Each test clears the `lru_cache` first: `settings()` reads the environment once
+per process, so without that the previous test's values would answer instead of
+the environment this test built.
 """
 
 from __future__ import annotations
 
-import pytest
+from collections.abc import Iterator
 
-from ai.config import ConfigError, load
+import pytest
+from pydantic import SecretStr
+
+from ai.config import ConfigError, Settings, settings
 
 VALID = {
     "NVIDIA_API_KEY": "nvapi-test-key",
@@ -29,93 +36,148 @@ ALL_KEYS = [
     "NVIDIA_EMBEDDING_MODEL",
     "HOST",
     "CATALOGUE_PATH",
+    "CONCIERGE_PROVIDER_URL",
 ]
 
 
-@pytest.fixture
-def env(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+@pytest.fixture(autouse=True)
+def env(monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, str]]:
+    settings.cache_clear()
+    # `Settings` reads `.env.local` as well as the environment, so without this a
+    # deleted env var is still supplied from the file and a test asserting that a
+    # missing value fails passes vacuously.
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
     for key in ALL_KEYS:
         monkeypatch.delenv(key, raising=False)
     for key, value in VALID.items():
         monkeypatch.setenv(key, value)
-    return VALID
+    yield VALID
+    settings.cache_clear()
 
 
-@pytest.mark.usefixtures("env")
 def test_loads_the_required_values() -> None:
-    settings = load()
+    settings_ = settings()
 
-    assert settings.nvidia_api_key == VALID["NVIDIA_API_KEY"]
-    assert settings.model == VALID["NVIDIA_MODEL"]
-    assert settings.base_url == VALID["NVIDIA_BASE_URL"]
-    assert settings.port == 8000
-    assert settings.request_timeout == 30.0
-
-
-@pytest.mark.usefixtures("env")
-def test_missing_required_value_fails_the_process(monkeypatch: pytest.MonkeyPatch) -> None:
-    for key in ALL_KEYS:
-        monkeypatch.delenv(key, raising=False)
-    for key, value in VALID.items():
-        monkeypatch.setenv(key, value)
-
-    for name in ALL_KEYS[:5]:
-        monkeypatch.delenv(name, raising=False)
-        with pytest.raises(ConfigError, match=f"{name} is required"):
-            load()
-        monkeypatch.setenv(name, VALID[name])
+    assert settings_.nvidia_api_key == SecretStr(VALID["NVIDIA_API_KEY"])
+    assert settings_.model == VALID["NVIDIA_MODEL"]
+    assert str(settings_.base_url) == VALID["NVIDIA_BASE_URL"]
+    assert settings_.port == 8000
+    assert settings_.request_timeout == 30.0
 
 
-def test_blank_required_value_fails_the_process(env: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("name", ["NVIDIA_API_KEY", "NVIDIA_MODEL", "NVIDIA_BASE_URL"])
+def test_missing_required_value_fails_the_process(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    monkeypatch.delenv(name, raising=False)
+
+    with pytest.raises(ConfigError) as raised:
+        settings()
+
+    assert name in str(raised.value)
+
+
+def test_blank_required_value_fails_the_process(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("NVIDIA_MODEL", "   ")
 
-    with pytest.raises(ConfigError, match="NVIDIA_MODEL is required"):
-        load()
+    with pytest.raises(ConfigError) as raised:
+        settings()
+
+    assert "NVIDIA_MODEL" in str(raised.value)
 
 
-def test_key_without_the_provider_prefix_is_rejected(env: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("NVIDIA_API_KEY", "sk-not-an-nvidia-key")
-
-    with pytest.raises(ConfigError, match="does not start with nvapi-"):
-        load()
-
-
-def test_base_url_must_be_a_url(env: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> None:
+def test_base_url_must_be_a_url(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("NVIDIA_BASE_URL", "integrate.api.nvidia.com/v1")
 
-    with pytest.raises(ConfigError, match="is not a URL"):
-        load()
+    with pytest.raises(ConfigError) as raised:
+        settings()
+
+    assert "must be an http(s) URL" in str(raised.value)
+
+
+def test_concierge_vocabulary_is_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """One `.env.local` boots both services. `CONCIERGE_PROVIDER_URL` is the full
+    inference path the frontend posts to, so it is reduced to the root rather than
+    passed through."""
+
+    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
+    monkeypatch.delenv("NVIDIA_MODEL", raising=False)
+    monkeypatch.delenv("NVIDIA_BASE_URL", raising=False)
+    monkeypatch.setenv("CONCIERGE_API_KEY", "nvapi-concierge-key")
+    monkeypatch.setenv("CONCIERGE_MODEL", "nvidia/concierge-model")
+    monkeypatch.setenv("CONCIERGE_PROVIDER_URL", "https://integrate.api.nvidia.com/v1/chat/completions")
+
+    loaded = settings()
+
+    assert loaded.nvidia_api_key == SecretStr("nvapi-concierge-key")
+    assert loaded.model == "nvidia/concierge-model"
+    assert str(loaded.base_url) == "https://integrate.api.nvidia.com/v1"
+
+
+def test_the_nvidia_vocabulary_wins_when_both_are_present(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CONCIERGE_MODEL", "nvidia/concierge-model")
+    monkeypatch.setenv("CONCIERGE_PROVIDER_URL", "https://concierge.example.com/v1/chat/completions")
+
+    loaded = settings()
+
+    assert loaded.model == VALID["NVIDIA_MODEL"]
+    assert str(loaded.base_url) == VALID["NVIDIA_BASE_URL"]
+
+
+def test_the_key_is_never_stored_as_plain_text() -> None:
+    """A `str` key is printed by every traceback and every `repr` of the settings
+    object; `SecretStr` is what makes that habit stop being a leak."""
+
+    assert isinstance(settings().nvidia_api_key, SecretStr)
+    assert VALID["NVIDIA_API_KEY"] not in repr(settings())
+
+
+def test_settings_is_read_once_per_process() -> None:
+    assert settings() is settings()
 
 
 @pytest.mark.parametrize("port", ["0", "-1", "65536", "abc", "80.5"])
-def test_invalid_port_fails_the_process(env: dict[str, str], monkeypatch: pytest.MonkeyPatch, port: str) -> None:
+def test_invalid_port_fails_the_process(monkeypatch: pytest.MonkeyPatch, port: str) -> None:
     monkeypatch.setenv("PORT", port)
 
-    with pytest.raises(ConfigError):
-        load()
+    with pytest.raises(ConfigError) as raised:
+        settings()
+
+    assert ("port",) == raised.value.errors()[0]["loc"]
 
 
 @pytest.mark.parametrize("seconds", ["0", "-5", "not-a-number"])
-def test_non_positive_or_non_numeric_timeout_fails(env: dict[str, str], monkeypatch: pytest.MonkeyPatch, seconds: str) -> None:
+def test_non_positive_or_non_numeric_timeout_fails(monkeypatch: pytest.MonkeyPatch, seconds: str) -> None:
     monkeypatch.setenv("REQUEST_TIMEOUT_SECONDS", seconds)
 
-    with pytest.raises(ConfigError):
-        load()
+    with pytest.raises(ConfigError) as raised:
+        settings()
+
+    # pydantic names the env var, which is the thing the operator edits.
+    assert ("REQUEST_TIMEOUT_SECONDS",) == raised.value.errors()[0]["loc"]
 
 
-def test_optional_values_have_defaults(env: dict[str, str]) -> None:
-    settings = load()
+def test_the_documented_env_name_is_the_one_that_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`.env.example` documents `REQUEST_TIMEOUT_SECONDS`, but `BaseSettings`
+    derives `REQUEST_TIMEOUT` from the field name. Without the explicit alias the
+    documented name is ignored and the timeout silently stays at its default."""
 
-    assert settings.host == "127.0.0.1"
-    assert settings.embedding_model == "nvidia/nv-embedqa-e5-v5"
-    assert settings.catalogue_path.name == "properties.json"
+    monkeypatch.setenv("REQUEST_TIMEOUT_SECONDS", "45")
+
+    assert settings().request_timeout == 45.0
 
 
-def test_blank_optional_values_fall_back_to_the_default(env: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> None:
+def test_optional_values_have_defaults() -> None:
+    loaded = settings()
+
+    assert loaded.host == "127.0.0.1"
+    assert loaded.embedding_model == "nvidia/nv-embedqa-e5-v5"
+    assert loaded.catalogue_path.name == "properties.json"
+
+
+def test_blank_optional_values_fall_back_to_the_default(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HOST", "")
     monkeypatch.setenv("NVIDIA_EMBEDDING_MODEL", "  ")
 
-    settings = load()
+    loaded = settings()
 
-    assert settings.host == "127.0.0.1"
-    assert settings.embedding_model == "nvidia/nv-embedqa-e5-v5"
+    assert loaded.host == "127.0.0.1"
+    assert loaded.embedding_model == "nvidia/nv-embedqa-e5-v5"

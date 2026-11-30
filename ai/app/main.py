@@ -16,7 +16,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..agents import build_agent, stream_answer
-from ..config import Settings, load
+from ..config import Settings, settings
 
 
 class Turn(BaseModel):
@@ -38,7 +38,7 @@ def create_app() -> FastAPI:
     """Build the app. The settings and the agent are resolved once at startup so
     a misconfiguration crashes the process here rather than failing per request."""
 
-    settings: Settings = load()
+    settings: Settings = settings()
     agent = build_agent(settings)
 
     app = FastAPI(title="Atlas concierge")
@@ -80,7 +80,7 @@ def main() -> None:
 
     import uvicorn
 
-    settings = load()
+    settings = settings()
     uvicorn.run(create_app(), host=settings.host, port=settings.port)
 
 
