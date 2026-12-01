@@ -102,6 +102,7 @@ export const nav = {
   compare: "Compare",
   saved: "Saved properties",
   savedSearches: "Saved searches",
+  workspace: "Operator console",
   login: "Sign in",
   account: "Account",
   admin: "Admin",

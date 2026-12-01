@@ -1,0 +1,36 @@
+import type { workspace as En } from "../en/workspace";
+
+export const workspace: typeof En = {
+  eyebrow: "مكتب الاستحواذ",
+  title: "وحدة تحكم المشغّل",
+  intro: "خط الاستحواذ كما يعمل المشغّل عليه: تنتقل البطاقات بين المراحل، وكل تغيير يُدوَّن.",
+  ops: {
+    paletteButton: "الأوامر",
+  },
+  palette: {
+    label: "أوامر الوحدة",
+  },
+  board: {
+    emptyColumn: "لا يوجد شيء هنا بعد.",
+    moveTo: "انقل هذا العميل إلى",
+  },
+  stages: {
+    new: "جديد",
+    contacted: "تم التواصل",
+    qualified: "مؤهَّل",
+    offer: "عرض",
+    closed: "مغلق",
+  },
+  feed: {
+    title: "النشاط",
+    count: "{n} سجلات",
+    empty: "لم يتم تسجيل أي تغيير بعد.",
+    move: "تم نقل {name} إلى {stage}",
+    seed: "تم ملء اللوح بعملاء تجريبيين",
+    reset: "تمت إعادة تعيين لوح العمل",
+  },
+  actions: {
+    seed: "ملء بعملاء تجريبيين",
+    reset: "إعادة تعيين اللوح",
+  },
+};

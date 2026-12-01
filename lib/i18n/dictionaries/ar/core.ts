@@ -103,6 +103,7 @@ export const nav: typeof En.nav = {
   compare: "المقارنة",
   saved: "العقارات المحفوظة",
   savedSearches: "عمليات البحث المحفوظة",
+  workspace: "وحدة تحكم المشغّل",
   login: "تسجيل الدخول",
   account: "الحساب",
   admin: "الإدارة",
