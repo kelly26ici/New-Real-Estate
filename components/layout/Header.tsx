@@ -75,6 +75,7 @@ export function Header() {
     { to: "/compare", label: t.nav.compare },
     { to: "/saved", label: t.nav.saved },
     { to: "/saved-searches", label: t.nav.savedSearches },
+    { to: "/workspace", label: t.nav.workspace },
     { to: "/about", label: t.nav.about },
     { to: "/contact", label: t.nav.contact },
     { to: "/faq", label: t.nav.faq },

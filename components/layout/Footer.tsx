@@ -12,7 +12,7 @@ export function Footer() {
     { title: t.nav.explore, links: [["/buy", t.nav.buy], ["/rent", t.nav.rent], ["/map", t.nav.map], ["/neighborhoods", t.nav.neighborhoods], ["/developments", t.nav.developments]] },
     { title: t.nav.services, links: [["/sell", t.nav.sell], ["/landlords", t.nav.landlords], ["/valuation", t.nav.valuation], ["/mortgage-calculator", t.nav.mortgage], ["/agents", t.nav.agents]] },
     { title: t.nav.company, links: [["/about", t.nav.about], ["/journal", t.nav.journal], ["/contact", t.nav.contact], ["/faq", t.nav.faq]] },
-    { title: t.nav.tools, links: [["/compare", t.nav.compare], ["/saved", t.nav.saved], ["/saved-searches", t.nav.savedSearches], ["/login", t.nav.login], ["/admin", t.nav.admin]] },
+    { title: t.nav.tools, links: [["/compare", t.nav.compare], ["/saved", t.nav.saved], ["/saved-searches", t.nav.savedSearches], ["/workspace", t.nav.workspace], ["/login", t.nav.login], ["/admin", t.nav.admin]] },
   ];
   return (
     <footer className="relative isolate mt-24 overflow-hidden border-t border-line bg-paper2 pb-28 md:pb-10">
