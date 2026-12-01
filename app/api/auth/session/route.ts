@@ -22,7 +22,7 @@ export async function GET() {
     return NextResponse.json({ ok: true, account: null });
   }
 
-  const result = await callAuth("/api/auth/session", undefined, accessToken);
+  const result = await callAuth("/api/auth/session", "GET", undefined, accessToken);
   if (result.status === 401) {
     return NextResponse.json({ ok: true, account: null });
   }

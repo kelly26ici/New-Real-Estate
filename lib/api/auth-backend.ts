@@ -48,10 +48,23 @@ export interface UpstreamResult {
    * server started, so it could never be completed.
    */
   options?: Record<string, unknown>;
+  /**
+   * The credential list an account holds, verbatim. `callAuth` returns nothing it
+   * does not name, so a list dropped here would show a visitor who has passkeys
+   * an empty one — which reads as "you have none to remove", the opposite of the
+   * truth, for a reason this file caused.
+   */
+  credentials?: Record<string, unknown>[];
 }
 
 /**
  * One call to the Python server.
+ *
+ * The method is stated rather than inferred. It was `body === undefined ? "GET"
+ * : "POST"`, which read as "no body means GET" — a rule that holds only while
+ * every route is one of the two. A DELETE has no body either, so it was sent as a
+ * POST and answered 405; passing `{}` to work around that made the verb depend on
+ * the caller remembering to fake a body.
  *
  * `token` is whatever that route needs — the access token for a session lookup,
  * or nothing at all for a sign-in — and it travels in the `Authorization`
@@ -60,11 +73,12 @@ export interface UpstreamResult {
  */
 export async function callAuth(
   path: string,
+  method: "GET" | "POST" | "DELETE" = "POST",
   body?: unknown,
   token?: string,
 ): Promise<UpstreamResult> {
   const res = await fetch(`${PYTHON_ORIGIN}${path}`, {
-    method: body === undefined ? "GET" : "POST",
+    method,
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json",
@@ -79,6 +93,7 @@ export async function callAuth(
     access_token?: string;
     refresh_token?: string;
     options?: Record<string, unknown>;
+    credentials?: Record<string, unknown>[];
   };
 
   if (!res.ok) {
@@ -91,5 +106,6 @@ export async function callAuth(
     refreshToken: json.refresh_token,
     accessToken: json.access_token,
     options: json.options,
+    credentials: json.credentials,
   };
 }

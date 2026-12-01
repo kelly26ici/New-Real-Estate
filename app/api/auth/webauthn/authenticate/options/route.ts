@@ -17,7 +17,7 @@ import { callAuth } from "@/lib/api/auth-backend";
  * with no email field.
  */
 export async function POST() {
-  const result = await callAuth("/api/auth/webauthn/authenticate/options", {});
+  const result = await callAuth("/api/auth/webauthn/authenticate/options", "POST");
   if (result.status !== 200 || !result.options) {
     return NextResponse.json({ ok: false, error: result.error }, { status: result.status });
   }

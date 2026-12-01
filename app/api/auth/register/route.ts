@@ -11,7 +11,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "invalid_json" }, { status: 400 });
   }
 
-  const result = await callAuth("/api/auth/register", credentials);
+  const result = await callAuth("/api/auth/register", "POST", credentials);
   if (result.status !== 200 || !result.accessToken || !result.refreshToken) {
     return NextResponse.json({ ok: false, error: result.error }, { status: result.status });
   }

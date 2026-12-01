@@ -17,7 +17,7 @@ export async function POST() {
     return NextResponse.json({ ok: false, error: "no session" }, { status: 401 });
   }
 
-  const result = await callAuth("/api/auth/refresh", { refresh_token: refreshToken });
+  const result = await callAuth("/api/auth/refresh", "POST", { refresh_token: refreshToken });
   if (result.status !== 200 || !result.accessToken || !result.refreshToken) {
     return NextResponse.json({ ok: false, error: result.error }, { status: result.status });
   }

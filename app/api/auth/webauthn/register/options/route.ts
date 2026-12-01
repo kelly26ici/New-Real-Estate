@@ -17,7 +17,7 @@ import { callAuth } from "@/lib/api/auth-backend";
 export async function POST() {
   const token = await readAccessToken();
 
-  const result = await callAuth("/api/auth/webauthn/register/options", {}, token);
+  const result = await callAuth("/api/auth/webauthn/register/options", "POST", undefined, token);
   if (result.status !== 200 || !result.options) {
     return NextResponse.json({ ok: false, error: result.error }, { status: result.status });
   }

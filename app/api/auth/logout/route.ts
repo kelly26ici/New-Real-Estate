@@ -19,7 +19,7 @@ export async function POST() {
     return NextResponse.json({ ok: true });
   }
 
-  const result = await callAuth("/api/auth/logout", { refresh_token: refresh });
+  const result = await callAuth("/api/auth/logout", "POST", { refresh_token: refresh });
   await clearTokens();
 
   if (result.status !== 200) {
