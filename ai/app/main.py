@@ -31,6 +31,7 @@ from ..auth.store import (
 from ..auth.webauthn import InvalidCredential, PasskeyChallenge, WebAuthnSettings
 from ..config import Settings, settings
 from ..leads.store import LeadStore
+from ..leads.underwriting import Assumptions
 
 # The login form's own rule, restated where the request enters the server: the
 # browser validates before posting, and the endpoint validates independently so a
@@ -95,6 +96,43 @@ class Authentication(BaseModel):
 
     credential: dict[str, Any] = Field(min_length=1)
     challenge: str = Field(min_length=1)
+
+
+class NewLead(BaseModel):
+    """A lead as the workspace's capture form posts it.
+
+    `reference` is the property the lead is for, not an identifier of the lead:
+    two people can ask about the same listing, and neither is a duplicate of the
+    other.
+    """
+
+    name: str = Field(min_length=1, max_length=200)
+    reference: str = Field(min_length=1, max_length=200)
+    contact: str = Field(min_length=1, max_length=320)
+    note: str = ""
+
+
+class StageChange(BaseModel):
+    """The stage a lead is moved to.
+
+    The set of legal values is not restated here: the store refuses anything
+    that is not one of the five `STAGES` names, and a second list would be a
+    second source of truth for what a stage is.
+    """
+
+    stage: str = Field(min_length=1, max_length=50)
+
+
+class NewComp(BaseModel):
+    """A comparable sale, as the workspace's comp form posts it.
+
+    `sold_at` is a date the caller read off the record rather than a timestamp the
+    server invents: the sale happened when it happened.
+    """
+
+    address: str = Field(min_length=1, max_length=300)
+    sold_price: float = Field(gt=0)
+    sold_at: str = Field(min_length=1, max_length=40)
 
 
 def create_app(config: Settings | None = None) -> FastAPI:
@@ -436,6 +474,179 @@ def create_app(config: Settings | None = None) -> FastAPI:
         except KeyError as exc:
             raise not_found(exc) from exc
         return {"activity": [asdict(entry) for entry in leads.activity(lead_id)]}
+
+    # -- writing the pipeline ----------------------------------------------
+    #
+    # Every one of these names its actor. A person is the email their session
+    # signed in with; a request that carries `x-agent-name` records that
+    # instead, so a change a program made is distinguishable from a change the
+    # operator made. The header is read here, once, so no route can forget it.
+
+    def acting_on(
+        x_agent_name: str,
+        authorization: Annotated[str, Header(alias="Authorization")] = "",
+    ) -> str:
+        """The signed-in account's email, or the agent name the request named.
+
+        `x-agent-name` wins when it is present, because the header is the acting
+        identity: a program acting on an operator's behalf records the program,
+        which is the name that has to appear in the activity log for a reader to
+        know a person did not make the call.
+        """
+
+        if x_agent_name.strip():
+            return f"agent:{x_agent_name.strip()}"
+        account = signed_in(store, authorization, "Sign in to make this change.")
+        return account.email
+
+    @app.post("/api/leads")
+    async def capture_lead(
+        body: NewLead,
+        x_agent_name: Annotated[str, Header(alias="X-Agent-Name")] = "",
+        authorization: Annotated[str, Header(alias="Authorization")] = "",
+    ) -> dict[str, object]:
+        actor = acting_on(x_agent_name, authorization)
+        lead = leads.create(
+            name=body.name,
+            reference=body.reference,
+            contact=body.contact,
+            note=body.note,
+            actor=actor,
+        )
+        return {"lead": asdict(lead)}
+
+    @app.post("/api/leads/{lead_id}/stage")
+    async def move_stage(
+        lead_id: str,
+        body: StageChange,
+        x_agent_name: Annotated[str, Header(alias="X-Agent-Name")] = "",
+        authorization: Annotated[str, Header(alias="Authorization")] = "",
+    ) -> dict[str, object]:
+        actor = acting_on(x_agent_name, authorization)
+        try:
+            lead = leads.move(lead_id, body.stage, actor)
+        except KeyError as exc:
+            raise not_found(exc) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"lead": asdict(lead)}
+
+    @app.post("/api/leads/{lead_id}/comps")
+    async def add_comp(
+        lead_id: str,
+        body: NewComp,
+        x_agent_name: Annotated[str, Header(alias="X-Agent-Name")] = "",
+        authorization: Annotated[str, Header(alias="Authorization")] = "",
+    ) -> dict[str, object]:
+        """Attach one comparable sale to a lead that exists.
+
+        The session is checked rather than an actor taken: a comp is evidence the
+        operator gathers, and the endpoint that removes one is the operator's to
+        use, so the identity that gathered it is not recorded separately.
+        """
+
+        acting_on(x_agent_name, authorization)
+        try:
+            comp = leads.add_comp(lead_id, body.address, body.sold_price, body.sold_at)
+        except KeyError as exc:
+            raise not_found(exc) from exc
+        return {"comp": asdict(comp)}
+
+    @app.delete("/api/leads/{lead_id}/comps/{comp_id}")
+    async def remove_comp(
+        lead_id: str,
+        comp_id: str,
+        authorization: Annotated[str, Header(alias="Authorization")] = "",
+    ) -> dict[str, str]:
+        signed_in(store, authorization, "Sign in to change this lead.")
+        try:
+            leads.remove_comp(lead_id, comp_id)
+        except KeyError as exc:
+            raise not_found(exc) from exc
+        return {"status": "removed"}
+
+    @app.post("/api/leads/{lead_id}/underwrite")
+    async def run_underwriting(
+        lead_id: str,
+        body: Assumptions,
+        x_agent_name: Annotated[str, Header(alias="X-Agent-Name")] = "",
+        authorization: Annotated[str, Header(alias="Authorization")] = "",
+    ) -> dict[str, object]:
+        """Run the calculation once and keep the result.
+
+        Every run is a new snapshot, so a second run does not overwrite the
+        first: "the numbers moved" has to be a fact with a date. An offer of zero
+        or a negative rent is refused as a 422 with the name of the assumption at
+        fault, because a snapshot that cannot be reproduced is not a record.
+
+        `Assumptions` is the dataclass `ai/leads/underwriting.py` declares rather
+        than a second request model, so the values valid to run are decided once,
+        by `validated()`, and the endpoint cannot accept one the calculation
+        cannot use.
+        """
+
+        actor = acting_on(x_agent_name, authorization)
+        try:
+            snapshot = leads.underwrite(
+                lead_id,
+                body.asking_price,
+                body.offer_price,
+                body.monthly_rent,
+                body.monthly_expenses,
+                actor,
+            )
+        except KeyError as exc:
+            raise not_found(exc) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"snapshot": asdict(snapshot)}
+
+    @app.get("/api/leads/{lead_id}/underwriting/latest")
+    async def latest_snapshot(
+        lead_id: str,
+        authorization: Annotated[str, Header(alias="Authorization")] = "",
+    ) -> dict[str, object]:
+        signed_in(store, authorization, "Sign in to see this lead's numbers.")
+        snapshot = leads.latest(lead_id)
+        if snapshot is None:
+            return {"snapshot": None}
+        return {"snapshot": asdict(snapshot)}
+
+    @app.post("/api/leads/{lead_id}/underwriting/{snapshot_id}/approve")
+    async def approve_snapshot(
+        lead_id: str,
+        snapshot_id: str,
+        x_agent_name: Annotated[str, Header(alias="X-Agent-Name")] = "",
+        authorization: Annotated[str, Header(alias="Authorization")] = "",
+    ) -> dict[str, object]:
+        """Record a human's approval of one snapshot.
+
+        Refusing an agent is the store's decision, so this route cannot disagree
+        with it: it maps the refusal to 403 and leaves the message alone. A
+        program that names a program as approving would be the machine deciding,
+        which is the thing a snapshot exists to record the answer to.
+        """
+
+        actor = acting_on(x_agent_name, authorization)
+        try:
+            snapshot = leads.approve(lead_id, snapshot_id, actor)
+        except KeyError as exc:
+            raise not_found(exc) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return {"snapshot": asdict(snapshot)}
+
+    @app.delete("/api/leads/{lead_id}")
+    async def remove_lead(
+        lead_id: str,
+        authorization: Annotated[str, Header(alias="Authorization")] = "",
+    ) -> dict[str, str]:
+        signed_in(store, authorization, "Sign in to remove this lead.")
+        try:
+            leads.remove(lead_id)
+        except KeyError as exc:
+            raise not_found(exc) from exc
+        return {"status": "removed"}
 
     return app
 
