@@ -30,6 +30,7 @@ from ..auth.store import (
 )
 from ..auth.webauthn import InvalidCredential, PasskeyChallenge, WebAuthnSettings
 from ..config import Settings, settings
+from ..leads.store import LeadStore
 
 # The login form's own rule, restated where the request enters the server: the
 # browser validates before posting, and the endpoint validates independently so a
@@ -112,6 +113,10 @@ def create_app(config: Settings | None = None) -> FastAPI:
     loaded: Settings = config or settings()
     agent = build_agent(loaded)
     store = AccountStore(loaded.account_store_path, loaded.signing_key.get_secret_value())
+    # Built here with the same startup discipline as the account store beside it,
+    # so a pipeline asked for and not there is a missing file the store can
+    # create, not a crash per request.
+    leads = LeadStore(loaded.leads_store_path)
     # Built here beside the store for the reason the store is: the deployment is
     # read once at startup, so a passkey ceremony runs against the domain the
     # server actually speaks for rather than one a request could name.
@@ -373,6 +378,65 @@ def create_app(config: Settings | None = None) -> FastAPI:
             raise sign_in_failure(exc) from exc
         return {"status": "removed"}
 
+    # -- lead pipeline -----------------------------------------------------
+    #
+    # The pipeline is behind the session the passkey routes above established:
+    # a lead is a person's contact details and their intent to buy, which is not
+    # a public list. `signed_in` is the same one helper the passkey routes use,
+    # so what a valid credential means cannot differ between them.
+    #
+    # An actor that names a program — `x-agent-name` — is recorded on every
+    # entry it makes, so a run the operator did not make is distinguishable in
+    # the activity log. It is *not* a second identity: it does not gain or lose
+    # reach from naming itself, and it cannot approve.
+
+    @app.get("/api/leads/pipeline")
+    async def pipeline(authorization: Annotated[str, Header(alias="Authorization")] = "") -> dict[str, object]:
+        """The board as the workspace drags it: every stage and the leads in it.
+
+        The session is checked first, before anything is read: an anonymous
+        request is refused rather than answered with an empty board, which would
+        look like a pipeline with no leads in it.
+        """
+
+        signed_in(store, authorization, "Sign in to see the pipeline.")
+
+        columns = leads.board()
+        return {
+            "stages": list(columns),
+            "columns": {stage: [asdict(lead) for lead in found] for stage, found in columns.items()},
+        }
+
+    @app.get("/api/leads/{lead_id}")
+    async def lead(
+        lead_id: str,
+        authorization: Annotated[str, Header(alias="Authorization")] = "",
+    ) -> dict[str, object]:
+        signed_in(store, authorization, "Sign in to see this lead.")
+        try:
+            found = leads.lead(lead_id)
+        except KeyError as exc:
+            raise not_found(exc) from exc
+        return {"lead": asdict(found)}
+
+    @app.get("/api/leads/{lead_id}/activity")
+    async def activity(
+        lead_id: str,
+        authorization: Annotated[str, Header(alias="Authorization")] = "",
+    ) -> dict[str, object]:
+        """Everything that happened to one lead, in order, newest last.
+
+        Only that lead's entries are returned: a request about one lead answered
+        with a wider set would report changes the caller did not ask about.
+        """
+
+        signed_in(store, authorization, "Sign in to see this lead's activity.")
+        try:
+            leads.lead(lead_id)
+        except KeyError as exc:
+            raise not_found(exc) from exc
+        return {"activity": [asdict(entry) for entry in leads.activity(lead_id)]}
+
     return app
 
 
@@ -416,6 +480,18 @@ def ceremony_failure(error: InvalidCredential) -> HTTPException:
     """
 
     return HTTPException(status_code=400, detail=str(error))
+
+
+def not_found(error: KeyError) -> HTTPException:
+    """A missing lead, as the 404 the caller can act on.
+
+    `str(KeyError)` quotes its own message, so the first argument is taken
+    rather than the exception: a body reading `"no lead abc123"` with its quotes
+    visible tells the visitor the server echoed an exception instead of
+    explaining what was wrong.
+    """
+
+    return HTTPException(status_code=404, detail=str(error.args[0]))
 
 
 def main() -> None:
