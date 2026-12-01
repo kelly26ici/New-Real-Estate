@@ -586,6 +586,19 @@ account. The password path keeps working; this is an addition.
 **Check:** register a passkey against `localhost`, sign out, sign in with it.
 Remove it, sign in with the password.
 
+**Status (2026-12-01):** the code is in place and the server-side checks are
+covered by `tests/test_auth_webauthn.py`. The browser ceremony is written but has
+not run, because the dev server cannot serve the login page at all — `/en/login`
+returns 500. The cause is not the passkey code: Next 16's static-generation
+workers died twice under memory pressure, and Next cached a per-route "Failed to
+generate static paths", so `/en`, `/en/login`, `/faq`, `/about`, `/contact`,
+`/sell` and `/buy` all 500 while `/en/account` and `/en/properties` (cached before
+the deaths) still return 200. `GET /en/login 200` appears in the dev log *after* a
+worker death, which proves the route renders and the failure is cache poisoning.
+Fix: restart `next dev -p 3000` and clear `.next/dev/cache`. The recurring cause
+is 4 cores, 7.9 GB RAM, `cacheComponents: true` plus `partialPrefetching: true`,
+and a 411 MB Turbopack cache against Node's 2096 MB heap ceiling.
+
 ---
 
 ## Checkpoint 15 — The operator console: an acquisitions workspace, not a forms page
