@@ -26,7 +26,7 @@ from typing import Any
 import pytest
 from webauthn.helpers import base64url_to_bytes
 
-from ai.auth.errors import TokenError
+from ai.auth.errors import CredentialNotFound, TokenError
 from ai.auth.store import AccountStore
 from ai.auth.webauthn import PasskeyChallenge, WebAuthnSettings
 
@@ -155,7 +155,7 @@ def test_one_account_cannot_remove_another_account_passkey(
     _, other_access, _ = store.register("other@example.com", "a different password")
     other_account = store.session(other_access).id
 
-    with pytest.raises(KeyError):
+    with pytest.raises(CredentialNotFound):
         store.remove_passkey(other_account, CREDENTIAL_ID)
 
     assert store.passkey(CREDENTIAL_ID) is None

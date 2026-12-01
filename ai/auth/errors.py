@@ -45,3 +45,17 @@ class CredentialBusy(AccountError):
     nothing was signed in to. Kept on `AccountError` because the route that can
     raise it already answers a failed request, and a hierarchy beside this one
     would leave `except AccountError` catching nothing it raises."""
+
+
+class CredentialNotFound(AccountError):
+    """The passkey is not registered to this account.
+
+    Raised by a removal that names a credential the account does not hold, which
+    is a refusal rather than a lookup failure: a caller that has proved who it is
+    must be told it does not own the credential, and nothing about who does.
+
+    A domain error rather than `KeyError`, because the message reaches a visitor.
+    `str(KeyError("reason"))` is the reason wrapped in quotes, so an HTTP route
+    reading one off it would hand a visitor a sentence inside quotation marks it
+    never wrote — and the route would be rebuilding the message rather than
+    passing it on, which is what every other refusal here avoids."""

@@ -35,6 +35,7 @@ from typing import Any
 from .errors import (
     AccountError,
     CredentialBusy,
+    CredentialNotFound,
     EmailInUse,
     InvalidCredentials,
     SessionRevoked,
@@ -47,6 +48,7 @@ __all__ = [
     "AccountError",
     "AccountStore",
     "CredentialBusy",
+    "CredentialNotFound",
     "EmailInUse",
     "InvalidCredentials",
     "SessionRevoked",
@@ -250,14 +252,14 @@ class AccountStore:
     def remove_passkey(self, account_id: str, credential_id: str) -> None:
         """Drop one credential. Raising when the account does not own it is the
         point: a caller that names a credential it cannot prove it owns must be
-        told, not shown the credentials it is not allowed to see."""
+        told, not silently left with a credential still registered."""
 
         with self._lock:
             data = self._read()
             record = self._find(data, account_id)
             kept = [c for c in record.get("passkeys", []) if c["credential_id"] != credential_id]
             if len(kept) == len(record.get("passkeys", [])):
-                raise KeyError("This account has no such passkey.")
+                raise CredentialNotFound("This account has no such passkey.")
 
             record["passkeys"] = kept
             self._write(data)

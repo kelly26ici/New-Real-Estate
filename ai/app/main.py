@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from ..agents import build_agent, stream_answer
-from ..auth.store import Account, AccountError, AccountStore, EmailInUse
+from ..auth.store import Account, AccountError, AccountStore, CredentialNotFound, EmailInUse
 from ..auth.webauthn import InvalidCredential, PasskeyChallenge, WebAuthnSettings
 from ..config import Settings, settings
 
@@ -317,6 +317,44 @@ def create_app(config: Settings | None = None) -> FastAPI:
         # records the new sign count in the same step.
         account, access, refresh = store.passkey_sign_in(stored["credential_id"], verification)
         return {"account": asdict(account), "access_token": access, "refresh_token": refresh}
+
+    @app.get("/api/auth/webauthn/credentials")
+    async def credential_list(
+        authorization: Annotated[str, Header(alias="Authorization")] = "",
+    ) -> dict[str, object]:
+        """The credentials the signed-in account holds.
+
+        A session is required, and an anonymous request is refused rather than
+        answered with an empty list: "you have no passkeys" is a claim about the
+        visitor, and a caller who has not proved who it is has earned neither the
+        claim nor the list.
+        """
+
+        account = signed_in(store, authorization, "Sign in to see your passkeys.")
+        return {"credentials": store.credentials(account.id)}
+
+    @app.delete("/api/auth/webauthn/credentials/{credential_id}")
+    async def credential_remove(
+        credential_id: str,
+        authorization: Annotated[str, Header(alias="Authorization")] = "",
+    ) -> dict[str, object]:
+        """Drop one of the signed-in account's credentials.
+
+        The id is in the path because the thing being removed is the resource
+        itself. Ownership is decided by the store, not here: it refuses a
+        credential the account does not hold, which is what stops a session from
+        removing a credential it never registered — and the refusal names nothing
+        about who does hold it.
+        """
+
+        account = signed_in(store, authorization, "Sign in to remove a passkey.")
+        try:
+            store.remove_passkey(account.id, credential_id)
+        except CredentialNotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except AccountError as exc:
+            raise sign_in_failure(exc) from exc
+        return {"status": "removed"}
 
     return app
 

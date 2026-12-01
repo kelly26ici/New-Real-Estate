@@ -26,10 +26,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ai.app.main import create_app
+from ai.auth.store import AccountStore
 
 EMAIL = "buyer@example.com"
 PASSWORD = "correct horse battery staple"
 RP_ID = "localhost"
+SIGNING_KEY = "a-signing-key-for-endpoint-tests"
 
 
 def configured() -> Any:
@@ -42,7 +44,7 @@ def configured() -> Any:
         nvidia_api_key="nvapi-test-key",
         model="stepfun-ai/step-5-preview",
         base_url="https://integrate.api.nvidia.com/v1",
-        signing_key="a-signing-key-for-endpoint-tests",
+        signing_key=SIGNING_KEY,
         account_store_path=Path("data/users/users.json"),
     )
 
@@ -193,3 +195,69 @@ def test_a_sign_in_response_for_a_challenge_that_was_never_started_is_refused(
     )
 
     assert response.status_code == 401
+
+
+# -- credentials -------------------------------------------------------------
+
+
+def test_listing_credentials_needs_a_session(client: TestClient) -> None:
+    """The list is the visitor's own, and an anonymous request is refused rather
+    than answered with an empty one that reads as "you have none"."""
+
+    response = client.get("/api/auth/webauthn/credentials")
+
+    assert response.status_code == 401
+
+
+def test_removing_a_credential_needs_a_session(client: TestClient) -> None:
+    response = client.delete("/api/auth/webauthn/credentials/an-id-nobody-registered")
+
+    assert response.status_code == 401
+
+
+def test_removing_a_credential_this_account_does_not_own_is_refused(
+    client: TestClient,
+) -> None:
+    """A credential id naming another account's passkey must be refused, not
+    removed: the caller proved it holds a session, and that session says nothing
+    about a credential it never registered."""
+
+    response = client.delete(
+        "/api/auth/webauthn/credentials/an-id-nobody-registered",
+        headers=a_session(client),
+    )
+
+    assert response.status_code == 404
+    assert response.json()["error"] == "This account has no such passkey."
+
+
+def test_removing_a_credential_the_account_actually_has_removes_it(
+    client: TestClient, tmp_path: Path
+) -> None:
+    """The happy path, proven without an authenticator: the credential is seeded
+    into the store the app was built against, so what is under test is that the
+    route hands the store the id from the URL and reports success — not that a
+    signature verifies, which needs hardware."""
+
+    headers = a_session(client)
+    # The same file and key `create_app` used, so this writes to the store the
+    # running app reads rather than to a second one standing beside it.
+    store = AccountStore(tmp_path / "users.json", SIGNING_KEY)
+    account = store.session(headers["Authorization"].removeprefix("Bearer "))
+    store.add_passkey(
+        account.id,
+        {
+            "credential_id": "a-real-credential-id",
+            "public_key": "not-checked-here",
+            "sign_count": 0,
+            "nickname": "This device",
+        },
+    )
+
+    response = client.delete(
+        "/api/auth/webauthn/credentials/a-real-credential-id",
+        headers=headers,
+    )
+
+    assert response.status_code == 200, response.text
+    assert store.credentials(account.id) == []
