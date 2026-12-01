@@ -199,3 +199,12 @@ def test_a_comp_belongs_to_a_lead_that_exists(store):
 
     with pytest.raises(KeyError):
         store.remove_comp(lead.id, "no-such-comp")
+
+
+def test_comps_returns_only_the_lead_that_was_asked_about(store):
+    first = store.create("A", "TR-1", "a@example.com", "", actor="op@example.com")
+    second = store.create("B", "TR-2", "b@example.com", "", actor="op@example.com")
+    store.add_comp(first.id, "12 Oakwood", 310_000, "2026-09-01")
+
+    assert [c.address for c in store.comps(first.id)] == ["12 Oakwood"]
+    assert store.comps(second.id) == []

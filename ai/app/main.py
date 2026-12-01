@@ -531,21 +531,40 @@ def create_app(config: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return {"lead": asdict(lead)}
 
+    @app.get("/api/leads/{lead_id}/comps")
+    async def comps(
+        lead_id: str,
+        authorization: Annotated[str, Header(alias="Authorization")] = "",
+    ) -> dict[str, object]:
+        """The comparable sales gathered against one lead.
+
+        The lead's own comps and only them, the same rule `activity` follows: a
+        comp belongs to the lead it was gathered against, so a request wider than
+        one lead would report evidence about a lead the caller did not ask about.
+        """
+
+        signed_in(store, authorization, "Sign in to see this lead's comps.")
+        try:
+            leads.lead(lead_id)
+        except KeyError as exc:
+            raise not_found(exc) from exc
+        return {"comps": [asdict(comp) for comp in leads.comps(lead_id)]}
+
     @app.post("/api/leads/{lead_id}/comps")
     async def add_comp(
         lead_id: str,
         body: NewComp,
-        x_agent_name: Annotated[str, Header(alias="X-Agent-Name")] = "",
         authorization: Annotated[str, Header(alias="Authorization")] = "",
     ) -> dict[str, object]:
         """Attach one comparable sale to a lead that exists.
 
-        The session is checked rather than an actor taken: a comp is evidence the
-        operator gathers, and the endpoint that removes one is the operator's to
-        use, so the identity that gathered it is not recorded separately.
+        The session is checked rather than an actor taken: a `Comp` carries no
+        `actor` field, because a comparable sale is a fact about the market
+        rather than a decision somebody made, and inventing a record of who
+        gathered it would be a field the shape does not have.
         """
 
-        acting_on(x_agent_name, authorization)
+        signed_in(store, authorization, "Sign in to add a comp.")
         try:
             comp = leads.add_comp(lead_id, body.address, body.sold_price, body.sold_at)
         except KeyError as exc:

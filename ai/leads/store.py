@@ -216,6 +216,20 @@ class LeadStore:
             data["comps"] = remaining
             self._write(data)
 
+    def comps(self, lead_id: str) -> list[Comp]:
+        """Every comparable sale gathered against one lead.
+
+        The lead's own and only them, read from the `lead_id` each comp carries
+        rather than from a list kept somewhere else: one source of truth for what
+        a comp belongs to, so an answer cannot disagree with what a delete would
+        remove.
+        """
+
+        with self._lock:
+            return [
+                Comp(**c) for c in self._read()["comps"] if c["lead_id"] == lead_id
+            ]
+
     # -- underwriting ------------------------------------------------------
 
     def underwrite(
