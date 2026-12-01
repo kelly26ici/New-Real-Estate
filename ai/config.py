@@ -76,6 +76,13 @@ class Settings(BaseSettings):
     account_store_path: Annotated[Path, Field(validation_alias="AUTH_STORE_PATH")] = Path(
         "data/users/users.json"
     )
+    # Where the lead pipeline is kept. Named for the reason the two paths above
+    # are: the documented variable is `LEADS_STORE_PATH`, which is not the name
+    # the field derives, and a value read under the wrong name would silently
+    # default to a different file than the one being edited.
+    leads_store_path: Annotated[Path, Field(validation_alias="LEADS_STORE_PATH")] = Path(
+        "data/leads/leads.json"
+    )
     webauthn_rp_id: Annotated[str, Field(validation_alias="WEBAUTHN_RP_ID")] = "localhost"
     webauthn_rp_name: Annotated[str, Field(validation_alias="WEBAUTHN_RP_NAME")] = "Atlas"
     # The origins a browser may really be calling a passkey ceremony from. The
