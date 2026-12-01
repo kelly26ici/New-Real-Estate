@@ -97,10 +97,15 @@ export function moveLead(id: string, stage: Stage): void {
   record({ kind: "move", leadName: lead.name, stage });
 }
 
-/** Reset the board and feed to empty. The one destructive action, and it says so. */
+/**
+ * Clear the board, leaving the feed alone.
+ *
+ * The feed is an audit log, not UI state to be cleared with the board: wiping it
+ * would erase the only record that the destructive action happened, so a reset
+ * cannot make the history before it disappear.
+ */
 export function resetWorkspace(): void {
   leadsStore.set([]);
-  feedStore.set([]);
   record({ kind: "reset" });
 }
 
