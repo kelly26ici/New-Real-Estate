@@ -10,9 +10,10 @@ import { callAuth } from "@/lib/api/auth-backend";
  * be one this route would have to check the account owns, which is the upstream
  * route's job and would be a second, disagreeing definition of ownership.
  *
- * 401 is passed through as an empty list rather than as a failure: the upstream
- * refused a request with no session, and "not signed in" and "no passkeys" are
- * two different answers that must not be collapsed into one.
+ * A non-200 is reported with its own status and sentence rather than turned into
+ * an empty list. "Not signed in" and "holds no passkeys" are different answers,
+ * and a visitor whose session expired would otherwise be told they have nothing
+ * to remove — which is true of an empty account and false of theirs.
  */
 export async function GET() {
   const token = await readAccessToken();
