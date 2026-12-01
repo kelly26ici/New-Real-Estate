@@ -20,7 +20,14 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from ..agents import build_agent, stream_answer
-from ..auth.store import Account, AccountError, AccountStore, CredentialNotFound, EmailInUse
+from ..auth.store import (
+    Account,
+    AccountError,
+    AccountStore,
+    CredentialBusy,
+    CredentialNotFound,
+    EmailInUse,
+)
 from ..auth.webauthn import InvalidCredential, PasskeyChallenge, WebAuthnSettings
 from ..config import Settings, settings
 
@@ -266,18 +273,28 @@ def create_app(config: Settings | None = None) -> FastAPI:
         except InvalidCredential as exc:
             raise ceremony_failure(exc) from exc
 
-        store.add_passkey(
-            account.id,
-            {
-                "credential_id": credential_id,
-                "public_key": public_key,
-                "sign_count": sign_count,
-                # The browser sends no name for the device, so the account gets a
-                # placeholder rather than a credential it cannot tell apart from
-                # the others in the list it sees.
-                "nickname": "This device",
-            },
-        )
+        try:
+            store.add_passkey(
+                account.id,
+                {
+                    "credential_id": credential_id,
+                    "public_key": public_key,
+                    "sign_count": sign_count,
+                    # The browser sends no name for the device, so the account gets a
+                    # placeholder rather than a credential it cannot tell apart from
+                    # the others in the list it sees.
+                    "nickname": "This device",
+                },
+            )
+        # A credential id another account already holds is a conflict, not a
+        # failed ceremony: the ceremony succeeded, and the store is refusing to
+        # store the result. Left uncaught it becomes a 500, which the proxy can
+        # only report as "unknown" — so a visitor re-registering a passkey they
+        # already have is told it was "refused", which is a different failure.
+        except CredentialBusy as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except AccountError as exc:
+            raise sign_in_failure(exc) from exc
         return {"status": "registered"}
 
     @app.post("/api/auth/webauthn/authenticate/options")

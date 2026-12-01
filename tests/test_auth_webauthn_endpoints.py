@@ -261,3 +261,69 @@ def test_removing_a_credential_the_account_actually_has_removes_it(
 
     assert response.status_code == 200, response.text
     assert store.credentials(account.id) == []
+
+
+class AFinishedCeremony:
+    """A ceremony layer that has already verified, standing in for the one that
+    needs hardware.
+
+    The signature, attestation and origin checks are verified against a real
+    server with a real credential rather than here, because nothing less than an
+    authenticator exercises them. What that leaves this class free to decide is
+    the route's own rule: what it does with the credential the ceremony handed
+    back. Substituting the boundary entry, not the behaviour under test.
+    """
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        pass
+
+    def registration_options(self, *args: object, **kwargs: object) -> dict[str, Any]:
+        return {}
+
+    def verify_registration(self, *args: object, **kwargs: object) -> tuple[str, str, int]:
+        return "a-real-credential-id", "not-checked-here", 0
+
+    def authentication_options(self, *args: object, **kwargs: object) -> dict[str, Any]:
+        return {}
+
+
+def test_registering_a_passkey_that_is_already_registered_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A credential id an account already registered must be refused with the
+    store's own sentence, not left as a 500 the proxy can only report as
+    "unknown" — which reads as a refusal to whoever was told it.
+
+    The store refuses rather than moving the credential, because re-pointing it
+    would hand the new account a credential whose public key this server is
+    holding for the old one."""
+
+    import ai.app.main as the_api
+
+    monkeypatch.setattr(the_api, "PasskeyChallenge", AFinishedCeremony)
+    built = configured()
+    built.account_store_path = tmp_path / "users.json"
+    monkeypatch.setattr(the_api, "settings", lambda: built)
+
+    with TestClient(the_api.create_app()) as client:
+        headers = a_session(client)
+        store = AccountStore(tmp_path / "users.json", SIGNING_KEY)
+        account = store.session(headers["Authorization"].removeprefix("Bearer "))
+        store.add_passkey(
+            account.id,
+            {
+                "credential_id": "a-real-credential-id",
+                "public_key": "not-checked-here",
+                "sign_count": 0,
+                "nickname": "This device",
+            },
+        )
+
+        response = client.post(
+            "/api/auth/webauthn/register",
+            json={"credential": a_credential(), "challenge": "e30"},
+            headers=headers,
+        )
+
+    assert response.status_code == 409, response.text
+    assert response.json()["error"] == "That passkey is already registered to an account."
