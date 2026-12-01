@@ -5,7 +5,7 @@ import { AlertTriangle, CheckCircle2, Info } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { LocLink } from "@/components/ui/LocLink";
 import { PageHeader } from "@/components/ui/SectionHead";
-import { register as signUp, signInWithPassword } from "@/lib/api/auth";
+import { register as signUp, signInWithPassword, signInWithPasskey } from "@/lib/api/auth";
 
 type Mode = "login" | "register" | "forgot";
 type Errs = Partial<Record<"name" | "email" | "password", string>>;
@@ -39,8 +39,10 @@ export function LoginView() {
   const [errs, setErrs] = useState<Errs>({});
   const [status, setStatus] = useState<"idle" | "sending" | "ok" | "fail">("idle");
   const [rejection, setRejection] = useState<Rejection | null>(null);
+  /** The passkey prompt runs outside the form, so its outcome is tracked apart. */
+  const [keyStatus, setKeyStatus] = useState<"idle" | "prompting" | "fail">("idle");
 
-  const switchMode = (m: Mode) => { setMode(m); setErrs({}); setStatus("idle"); setRejection(null); };
+  const switchMode = (m: Mode) => { setMode(m); setErrs({}); setStatus("idle"); setRejection(null); setKeyStatus("idle"); };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -66,6 +68,20 @@ export function LoginView() {
       // must not read as one.
       setRejection({ message: result.error });
       setStatus("fail");
+      return;
+    }
+    setStatus("ok");
+  };
+
+  const signInWithKey = async () => {
+    setKeyStatus("prompting");
+    // The client already sorts refusal from cancellation from a broken
+    // connection, so the answer is reported as it comes rather than collapsed
+    // into one message here.
+    const result = await signInWithPasskey();
+    if (!result.ok) {
+      setRejection({ message: result.error });
+      setKeyStatus("fail");
       return;
     }
     setStatus("ok");
@@ -113,7 +129,7 @@ export function LoginView() {
                 {tabBtn("register", a.tabRegister)}
               </div>
               <form onSubmit={submit} noValidate className="grid gap-5 p-6" aria-busy={busy}>
-                {status === "fail" && (
+                {(status === "fail" || keyStatus === "fail") && (
                   <div role="alert" className="flex gap-3 border border-[#b3321f] p-3 text-sm">
                     <AlertTriangle size={18} className="shrink-0 text-[#b3321f]" aria-hidden />{rejection?.message ?? a.summary}
                   </div>
@@ -137,10 +153,19 @@ export function LoginView() {
                 )}
                 <div className="rule pt-5">
                   <p className="annot mb-3">{a.socialTitle}</p>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {[a.google, a.apple].map((n) => (
-                      <button key={n} type="button" className="btn" disabled aria-disabled="true">{n} · {a.notConnected}</button>
-                    ))}
+                  <div className="grid gap-2">
+                    {mode === "login" && (
+                      <button type="button" className="btn justify-self-start" onClick={signInWithKey}
+                        disabled={keyStatus === "prompting" || busy}
+                        aria-busy={keyStatus === "prompting"}>
+                        {keyStatus === "prompting" ? a.passkeyWorking : a.passkeyUse}
+                      </button>
+                    )}
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {[a.google, a.apple].map((n) => (
+                        <button key={n} type="button" className="btn" disabled aria-disabled="true">{n} · {a.notConnected}</button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </form>

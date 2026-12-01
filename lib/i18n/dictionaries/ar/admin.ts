@@ -25,6 +25,8 @@ export const admin: typeof En = {
     google: "جوجل",
     apple: "آبل",
     notConnected: "غير متصل",
+    passkeyUse: "الدخول بمفتاح مرور",
+    passkeyWorking: "في انتظار مفتاح المرور…",
     summary: "يرجى تصحيح الحقول المظللة.",
     successLogin: "تم تسجيل الدخول",
     successRegister: "تم إنشاء الحساب",

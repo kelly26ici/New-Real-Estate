@@ -23,6 +23,8 @@ export const admin = {
     google: "Google",
     apple: "Apple",
     notConnected: "not connected",
+    passkeyUse: "Sign in with a passkey",
+    passkeyWorking: "Waiting for your passkey…",
     summary: "Please fix the highlighted fields.",
     successLogin: "Signed in",
     successRegister: "Account created",
