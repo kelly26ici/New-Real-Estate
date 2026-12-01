@@ -37,6 +37,7 @@ from webauthn.helpers import (
     generate_challenge,
     options_to_json_dict,
 )
+from webauthn.helpers.exceptions import WebAuthnException
 from webauthn.helpers.structs import (
     AuthenticatorSelectionCriteria,
     PublicKeyCredentialDescriptor,
@@ -194,7 +195,7 @@ class PasskeyChallenge:
                 # rather than accepted as the weaker and more forgeable kind.
                 require_user_verification=True,
             )
-        except ValueError as exc:
+        except WebAuthnException as exc:
             raise InvalidCredential(f"That passkey could not be registered: {exc}") from exc
 
         return (
@@ -240,7 +241,7 @@ class PasskeyChallenge:
                 credential_current_sign_count=sign_count,
                 require_user_verification=True,
             )
-        except ValueError as exc:
+        except WebAuthnException as exc:
             raise InvalidCredential(f"That passkey sign-in was rejected: {exc}") from exc
 
         # A zero count is not a replay: some authenticators never increment, so the

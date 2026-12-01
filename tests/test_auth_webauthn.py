@@ -24,16 +24,19 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from webauthn.helpers import base64url_to_bytes
+from webauthn.helpers import base64url_to_bytes, bytes_to_base64url
 
 from ai.auth.errors import CredentialNotFound, TokenError
 from ai.auth.store import AccountStore
-from ai.auth.webauthn import PasskeyChallenge, WebAuthnSettings
+from ai.auth.webauthn import InvalidCredential, PasskeyChallenge, WebAuthnSettings
 
 # A registration the credential store keeps: the credential id and the public key
 # a browser would send back from a successful ceremony.
 CREDENTIAL_ID = "yZ3ZlGF3N1RaQlBfUGRlZg"
-CREDENTIAL_PUBLIC_KEY = "pAEDAzkBACBZAQDfV20epzvQP"
+# The parser rejects a shapeless response before the stored key is used, so the
+# key is replaced with real base64url bytes to keep this about the answer's shape
+# rather than about a fixture value that happens not to decode.
+CREDENTIAL_PUBLIC_KEY = bytes_to_base64url(bytes(range(64)))
 
 
 @pytest.fixture
@@ -107,6 +110,72 @@ def test_taking_an_unknown_challenge_raises_rather_than_returning_a_default(
 ) -> None:
     with pytest.raises(KeyError):
         challenges.take("never-issued")
+
+
+# -- an answer the library refuses ------------------------------------------
+
+
+def a_malformed_registration() -> dict[str, Any]:
+    """The shape a registration carries when the fields are not the ones
+    `webauthn` can parse: valid JSON, but base64url that does not decode."""
+
+    return {
+        "id": "x",
+        "rawId": "x",
+        "type": "public-key",
+        "response": {
+            "clientDataJSON": "e30=",
+            "attestationObject": "e30=",
+        },
+        "clientExtensionResults": {},
+    }
+
+
+def a_malformed_assertion() -> dict[str, Any]:
+    """The sign-in answer's equivalent: a response missing the fields a real
+    authenticator always sends, so the parser refuses it before any signature."""
+
+    return {
+        "id": "x",
+        "rawId": "x",
+        "type": "public-key",
+        "response": {
+            "clientDataJSON": "e30=",
+        },
+        "clientExtensionResults": {},
+    }
+
+
+def test_a_registration_the_library_cannot_parse_is_refused_not_crashed(
+    challenges: PasskeyChallenge,
+) -> None:
+    """`webauthn` refuses a malformed credential with its own exception, whose
+    base is `WebAuthnException` and not `ValueError`. The answer must reach the
+    visitor as a refusal of the ceremony, not escape as an unhandled error."""
+
+    options = challenges.registration_options("account", "buyer@example.com", [])
+
+    with pytest.raises(InvalidCredential):
+        challenges.verify_registration(
+            a_malformed_registration(), options["challenge"], "account"
+        )
+
+
+def test_a_sign_in_the_library_cannot_verify_is_refused_not_crashed(
+    challenges: PasskeyChallenge,
+) -> None:
+    """The same boundary on the sign-in path: a credential this server holds a
+    public key for, answering with fields that do not parse."""
+
+    options = challenges.authentication_options([CREDENTIAL_ID])
+
+    with pytest.raises(InvalidCredential):
+        challenges.verify_authentication(
+            a_malformed_assertion(),
+            options["challenge"],
+            CREDENTIAL_PUBLIC_KEY,
+            7,
+        )
 
 
 # -- credential storage -----------------------------------------------------
