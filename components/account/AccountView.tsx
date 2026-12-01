@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Info, Trash2 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
-import { currentAccount } from "@/lib/api/auth";
+import { currentAccount, listPasskeys, removePasskey, registerPasskey, type Passkey } from "@/lib/api/auth";
 import { fetchProperties } from "@/lib/api/client";
 import { useAsync, useFormat } from "@/lib/hooks";
 import { fmt } from "@/lib/i18n";
@@ -164,6 +164,51 @@ function Profile() {
   const [language, setLanguage] = useState<string>(lang);
   const [currency, setCurrency] = useState("USD");
   const [saved, setSaved] = useState(false);
+  // The list is re-fetched by bumping this token: the hook derives `loading` from
+  // the key, so a new token is what makes it read the store again after a change.
+  const [keyReload, setKeyReload] = useState(0);
+  const keys = useAsync(`account-passkeys:${keyReload}`, async () => {
+    const answer = await listPasskeys();
+    if (!answer.ok) throw new Error(answer.error);
+    // The route reads a signed-out visitor as an empty list, so the credentials are
+    // read back rather than defaulted: turning a refusal into "no passkeys" would
+    // tell a visitor with passkeys that they have none to remove.
+    return answer.credentials ?? [];
+  });
+  const [keyBusy, setKeyBusy] = useState<"idle" | "adding" | "removing">("idle");
+  const [keyNote, setKeyNote] = useState<string | null>(null);
+  const [keyFailed, setKeyFailed] = useState<string | null>(null);
+
+  const removeKey = async (id: string) => {
+    setKeyBusy("removing");
+    setKeyNote(null);
+    setKeyFailed(null);
+    const answer = await removePasskey(id);
+    if (!answer.ok) {
+      setKeyFailed(a.passkeyRemoveFailed);
+      setKeyBusy("idle");
+      return;
+    }
+    setKeyNote(a.passkeyRemoved);
+    setKeyReload((n) => n + 1);
+    setKeyBusy("idle");
+  };
+
+  const addKey = async () => {
+    setKeyBusy("adding");
+    setKeyNote(null);
+    setKeyFailed(null);
+    const outcome = await registerPasskey();
+    if (!outcome.ok) {
+      setKeyFailed(outcome.error);
+      setKeyBusy("idle");
+      return;
+    }
+    setKeyNote(a.passkeyAdded);
+    setKeyReload((n) => n + 1);
+    setKeyBusy("idle");
+  };
+
   const submit = (e: FormEvent) => { e.preventDefault(); setSaved(true); };
   const change = <T,>(set: (v: T) => void) => (v: T) => { set(v); setSaved(false); };
 
@@ -202,6 +247,35 @@ function Profile() {
         <button type="submit" className="btn btn-primary">{a.saveProfile}</button>
         {saved && <p role="status" className="annot">{a.profileSaved}</p>}
       </div>
+
+      <section className="grid gap-4">
+        <h3 className="display h-sm">{a.passkeyTitle}</h3>
+        <p className="annot border-s-2 border-copper ps-3">{a.passkeyNote}</p>
+        {keyFailed && <p role="alert" className="err">{keyFailed}</p>}
+        {keyNote && <p role="status" className="annot">{keyNote}</p>}
+        {keys.loading ? (
+          <p role="status" className="annot">{t.common.loading}</p>
+        ) : keys.error ? (
+          <p role="alert" className="err">{a.passkeyError}</p>
+        ) : (
+          <ul className="divide-y divide-line border-y border-line">
+            {(keys.data ?? []).map((k: Passkey) => (
+              <li key={k.credential_id} className="flex flex-wrap items-center justify-between gap-3 py-4">
+                <span className="font-semibold break-all">{k.nickname}</span>
+                <button type="button" className="btn btn-sm" disabled={keyBusy !== "idle"}
+                  aria-label={fmt(a.passkeyRemoveLabel, { name: k.nickname })}
+                  onClick={() => removeKey(k.credential_id)}>
+                  <Trash2 size={14} aria-hidden />{a.passkeyRemove}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!keys.loading && !keys.error && !(keys.data ?? []).length && <p className="annot">{a.passkeyEmpty}</p>}
+        <button type="button" className="btn justify-self-start" onClick={addKey} disabled={keyBusy !== "idle"} aria-busy={keyBusy === "adding"}>
+          {keyBusy === "adding" ? a.passkeyWorking : a.passkeyAdd}
+        </button>
+      </section>
     </form>
   );
 }
