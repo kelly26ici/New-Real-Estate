@@ -100,6 +100,10 @@ export const admin: typeof En = {
     passkeyRemoved: "تمت إزالة مفتاح المرور",
     passkeyRemoveFailed: "تعذّرت إزالة مفتاح المرور.",
     passkeyError: "تعذّر تحميل مفاتيح المرور.",
+    signOutTitle: "الجلسة",
+    signOut: "تسجيل الخروج",
+    signOutWorking: "جارٍ تسجيل الخروج…",
+    signOutFailed: "تعذّر الوصول إلى خدمة تسجيل الدخول لإنهاء جلستك. ما زلت مسجّلاً للدخول — أعد المحاولة.",
     notifTitle: "تفضيلات الإشعارات",
     notifNote: "مفاتيح تجريبية — لا تغيّر شيئاً ولا يتم إرسال أي إشعارات.",
     notif: {

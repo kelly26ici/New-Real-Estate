@@ -98,6 +98,10 @@ export const admin = {
     passkeyRemoved: "Passkey removed",
     passkeyRemoveFailed: "That passkey could not be removed.",
     passkeyError: "We couldn't load your passkeys.",
+    signOutTitle: "Session",
+    signOut: "Sign out",
+    signOutWorking: "Signing out…",
+    signOutFailed: "We couldn't reach the sign-in service to end your session. You are still signed in — please try again.",
     notifTitle: "Notification preferences",
     notifNote: "Demo toggles — they change nothing and no notifications are ever sent.",
     notif: {

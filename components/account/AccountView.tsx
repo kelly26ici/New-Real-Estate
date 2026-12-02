@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Info, Trash2 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
-import { currentAccount, listPasskeys, removePasskey, registerPasskey, type Passkey } from "@/lib/api/auth";
+import { currentAccount, listPasskeys, removePasskey, registerPasskey, signOut, type Passkey } from "@/lib/api/auth";
 import { fetchProperties } from "@/lib/api/client";
 import { useAsync, useFormat } from "@/lib/hooks";
 import { fmt } from "@/lib/i18n";
@@ -155,7 +156,7 @@ function Viewings() {
 }
 
 function Profile() {
-  const { t, lang } = useApp();
+  const { t, lang, href } = useApp();
   const a = t.admin.account;
   const who = useAsync("account", async () => currentAccount());
   const [name, setName] = useState("");
@@ -178,6 +179,9 @@ function Profile() {
   const [keyBusy, setKeyBusy] = useState<"idle" | "adding" | "removing">("idle");
   const [keyNote, setKeyNote] = useState<string | null>(null);
   const [keyFailed, setKeyFailed] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const [leftFailed, setLeftFailed] = useState<string | null>(null);
+  const router = useRouter();
 
   const removeKey = async (id: string) => {
     setKeyBusy("removing");
@@ -210,6 +214,34 @@ function Profile() {
   };
 
   const submit = (e: FormEvent) => { e.preventDefault(); setSaved(true); };
+
+  // The route revokes the refresh token before dropping the cookies, so its answer
+  // is the real one. Note the order on a refusal: the cookies are cleared before the
+  // status is checked, so a 502 leaves this browser signed out while the server
+  // still honours the token it signed. That is why a failure neither redirects nor
+  // reads as done — leaving the page would show a signed-out session that still works.
+  const leave = async () => {
+    setLeftFailed(null);
+    setLeaving(true);
+    let answer: Response;
+    try {
+      answer = await signOut();
+    } catch {
+      // A broken connection says nothing about the session, and is not a refusal.
+      setLeftFailed(a.signOutFailed);
+      setLeaving(false);
+      return;
+    }
+    if (!answer.ok) {
+      setLeftFailed((await answer.json()).error);
+      setLeaving(false);
+      return;
+    }
+    // The account page holds this session, so leaving it is what makes the
+    // account view read as signed out rather than keep showing a stale email.
+    router.push(href("/"));
+    router.refresh();
+  };
   const change = <T,>(set: (v: T) => void) => (v: T) => { set(v); setSaved(false); };
 
   // Seed the fields from the real account once, then leave the visitor's edits alone.
@@ -274,6 +306,14 @@ function Profile() {
         {!keys.loading && !keys.error && !(keys.data ?? []).length && <p className="annot">{a.passkeyEmpty}</p>}
         <button type="button" className="btn justify-self-start" onClick={addKey} disabled={keyBusy !== "idle"} aria-busy={keyBusy === "adding"}>
           {keyBusy === "adding" ? a.passkeyWorking : a.passkeyAdd}
+        </button>
+      </section>
+
+      <section className="grid gap-3">
+        <h3 className="display h-sm">{a.signOutTitle}</h3>
+        {leftFailed && <p role="alert" className="err">{leftFailed}</p>}
+        <button type="button" className="btn justify-self-start" onClick={leave} disabled={leaving} aria-busy={leaving}>
+          {leaving ? a.signOutWorking : a.signOut}
         </button>
       </section>
     </form>
