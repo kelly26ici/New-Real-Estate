@@ -119,7 +119,7 @@ Details and measurement notes are in [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION
 | **Accessibility** (`a11y.spec.js`) | axe-core finds no serious/critical WCAG 2.1 A/AA violations on 5 pages (EN + AR). Colour contrast is excluded because animated decorative layers make it unreliable to measure automatically. |
 | **Smoke** (`smoke.spec.js`) | 7 key pages return HTTP 200 with the right `<title>`; `/en` is LTR and `/ar` is RTL; unknown routes return 404. |
 
-- **CI** ([`.github/workflows/e2e.yml`](.github/workflows/e2e.yml)): on every push to `master` and every pull request it runs **ESLint → production build → `tsc --noEmit` → starts the build locally → full E2E suite**, uploading the HTML report. A weekly scheduled job (and manual dispatch) runs the same suite against the live deployment.
+- **CI** ([`.github/workflows/e2e.yml`](.github/workflows/e2e.yml)): on every push to `main` and every pull request it runs **ESLint → production build → `tsc --noEmit` → starts the build locally → full E2E suite**, uploading the HTML report. A weekly scheduled job (and manual dispatch) runs the same suite against the live deployment.
 - The suite caught real bugs that are now fixed: opening a filtered listings URL and then clearing the filters left stale results on screen; several controls had accessible names that didn't contain their visible text (WCAG 2.5.3); compact prices were formatted differently by Node.js and the browser (`$500.0K` vs `$500K`), causing a React hydration error on the home page; and unknown detail slugs answered the first request with HTTP 200.
 
 ```bash
