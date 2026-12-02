@@ -6,9 +6,11 @@ services:
     branch: main
     autoDeploy: true
     healthCheckPath: /healthz
-    # pip, not Poetry: this repo has no poetry.lock and no [tool.poetry] or
-    # [tool.uv] section, so there is no lockfile for Render to install from.
-    buildCommand: pip install -r requirements.txt
+    # uv, not pip: uv.lock is committed and is the lockfile this project resolves
+    # from, so Render installs it directly rather than the requirements.txt that was
+    # exported from it. requirements.txt is the compatibility path for pip users and
+    # is not what a deploy should install.
+    buildCommand: uv sync --no-dev --frozen
     # create_app is an application factory, not a module-level ASGI object, so
     # uvicorn needs --factory to call it. 0.0.0.0 because Render's proxy cannot
     # reach a process bound to the 127.0.0.1 default in ai/config.py.
