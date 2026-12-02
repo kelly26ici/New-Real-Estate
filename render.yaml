@@ -1,8 +1,11 @@
 services:
   - type: web
-    name: atlas-concierge
+    name: lavenderhomes
     runtime: python
     plan: free
+    # frankfurt, not the blueprint default of oregon: the live service already
+    # runs there, so a blueprint that omitted this would relocate it.
+    region: frankfurt
     branch: main
     autoDeploy: true
     healthCheckPath: /healthz
@@ -12,9 +15,15 @@ services:
     # is not what a deploy should install.
     buildCommand: uv sync --no-dev --frozen
     # create_app is an application factory, not a module-level ASGI object, so
-    # uvicorn needs --factory to call it. 0.0.0.0 because Render's proxy cannot
-    # reach a process bound to the 127.0.0.1 default in ai/config.py.
-    startCommand: python -m uvicorn --factory ai.app.main:create_app --host 0.0.0.0 --port $PORT
+    # uvicorn needs --factory to call it. The two attempts without --factory both
+    # failed on the live service and are recorded in Render's logs:
+    #   main:app                       -> "Could not import module \"main\""
+    #   ai.app.main:app                -> "Attribute \"app\" not found in module \"ai.app.main\""
+    # 0.0.0.0 because Render's proxy cannot reach a process bound to the 127.0.0.1
+    # default in ai/config.py. No --workers: both JSON stores are documented
+    # single-process (ai/auth/store.py, ai/leads/store.py), so extra workers
+    # would each hold their own copy of the auth and lead state.
+    startCommand: uv run uvicorn --factory ai.app.main:create_app --host 0.0.0.0 --port $PORT
     envVars:
       # Public and already recorded in .env.example, so they are values here
       # rather than things to fill in the Dashboard.
