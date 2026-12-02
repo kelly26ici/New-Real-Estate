@@ -160,7 +160,14 @@ def settings() -> Settings:
     """Read the environment once; a missing or malformed value raises here so the
     process refuses to start instead of failing per request."""
 
-    return Settings()
+    # The four required fields come from the environment, not from arguments. Pyright
+    # cannot see that: `ModelMetaclass` is decorated `@dataclass_transform`, so it
+    # synthesises a constructor from the field annotations and demands them as keyword
+    # arguments, shadowing the real `__init__` that takes `**values` and reads the
+    # environment. Passing them here would abandon the environment contract, and
+    # defaulting them would defeat fail-at-startup, so the one remaining path is the
+    # suppression pydantic documents for exactly this case.
+    return Settings()  # pyright: ignore[reportCallIssue]
 
 
 ConfigError = ValidationError
