@@ -6,8 +6,7 @@ The provider is NVIDIA NIM, which has a first-party LangChain integration
 
 Reasoning models on NVIDIA spend part of the output budget on hidden reasoning
 before any visible text, so `max_tokens` is sized for the reasoning plus a real
-answer. It is not a "max response length" knob. The NVIDIA key is read from the
-environment by the integration, so it is never passed as an argument here.
+answer. It is not a "max response length" knob.
 """
 
 from __future__ import annotations
@@ -44,6 +43,13 @@ def create_model(settings: Settings) -> ChatNVIDIA:
     `max_tokens` spelling is deprecated in `langchain-nvidia-ai-endpoints` 1.5
     and warns, so it is not used. The budget covers a reasoning model's hidden
     reasoning plus the visible answer.
+
+    `api_key` is passed explicitly rather than left to the integration's own
+    environment lookup. `Settings` reads `.env.local`, and a value loaded from a
+    file into the settings object never reaches `os.environ` — so the lookup the
+    integration performs finds nothing and the client starts unauthenticated. It
+    warns rather than failing, which makes a service that looks healthy and
+    answers nothing.
     """
 
     return ChatNVIDIA(
@@ -51,4 +57,5 @@ def create_model(settings: Settings) -> ChatNVIDIA:
         temperature=0.2,
         max_completion_tokens=1024,
         timeout=settings.request_timeout,
+        api_key=settings.nvidia_api_key.get_secret_value(),
     )

@@ -53,10 +53,17 @@ class CatalogueIndex:
 
     def __init__(self, settings: Settings, catalogue: list[dict[str, Any]]) -> None:
         self._catalogue = catalogue
-        self._embeddings = NVIDIAEmbeddings(model=settings.embedding_model)
+        # The key is passed for the reason `create_model` gives: `Settings` reads
+        # `.env.local`, and a value loaded from a file never reaches
+        # `os.environ`, so the integration's own lookup starts an unauthenticated
+        # client that warns instead of failing.
+        self._embeddings = NVIDIAEmbeddings(
+            model=settings.embedding_model,
+            api_key=settings.nvidia_api_key.get_secret_value(),
+        )
 
     @classmethod
-    def build(cls, settings: Settings, catalogue: list[dict[str, Any]]) -> "CatalogueIndex":
+    def build(cls, settings: Settings, catalogue: list[dict[str, Any]]) -> CatalogueIndex:
         """Index the catalogue at startup. The embedding call is made once here,
         not per query, and a failure stops the process."""
 

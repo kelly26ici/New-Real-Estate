@@ -73,6 +73,28 @@ def test_the_timeout_reaches_the_http_client(settings: Settings) -> None:
     assert model._client.timeout == settings.request_timeout
 
 
+def test_the_key_reaches_the_client(settings: Settings, recwarn: pytest.WarningsRecorder) -> None:
+    """The loaded key must be given to the client, not found by it.
+
+    `Settings` reads `.env.local`, and a value loaded from a file never reaches
+    `os.environ`. The integration performs its own lookup there, finds nothing,
+    and warns instead of failing — so a client built without the key starts
+    unauthenticated while the service answers `/healthz` with 200. Asserting the
+    warning is absent is the check that sees this, because the warning is the
+    only signal the integration gives.
+    """
+
+    model = create_model(settings)
+    key = model._client.api_key
+
+    # `api_key` is `Optional`, and `None` is the exact state the warning above
+    # describes, so the guard states the failure rather than reaching for a
+    # `type: ignore` on the optional member access.
+    assert key is not None, "the client holds no key and will call the provider unauthenticated"
+    assert key.get_secret_value() == "nvapi-test-key"
+    assert not [w for w in recwarn.list if "API key" in str(w.message)]
+
+
 def test_the_model_streams_without_a_constructor_flag(settings: Settings) -> None:
     """Streaming is a call-time capability, so the graph's
     `astream_events(version="v3")` has a `.stream()` to delegate to even though
