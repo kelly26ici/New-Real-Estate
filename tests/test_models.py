@@ -29,7 +29,7 @@ def settings() -> Settings:
     return Settings(
         nvidia_api_key="nvapi-test-key",
         model="stepfun-ai/step-5-preview",
-        embedding_model="nvidia/nv-embedqa-e5-v5",
+        embedding_model="nvidia/nemotron-3.5-embed-1b",
         base_url="https://integrate.api.nvidia.com/v1",
         port=8000,
         host="127.0.0.1",

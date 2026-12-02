@@ -38,6 +38,7 @@ ALL_KEYS = [
     "AUTH_SIGNING_KEY",
     "AUTH_STORE_PATH",
     "NVIDIA_EMBEDDING_MODEL",
+    "NVIDIA_RERANK_MODEL",
     "HOST",
     "CATALOGUE_PATH",
     "CONCIERGE_PROVIDER_URL",
@@ -202,7 +203,7 @@ def test_optional_values_have_defaults() -> None:
     loaded = settings()
 
     assert loaded.host == "127.0.0.1"
-    assert loaded.embedding_model == "nvidia/nv-embedqa-e5-v5"
+    assert loaded.embedding_model == "nvidia/nemotron-3.5-embed-1b"
     assert loaded.catalogue_path.name == "properties.json"
 
 
@@ -213,7 +214,7 @@ def test_blank_optional_values_fall_back_to_the_default(monkeypatch: pytest.Monk
     loaded = settings()
 
     assert loaded.host == "127.0.0.1"
-    assert loaded.embedding_model == "nvidia/nv-embedqa-e5-v5"
+    assert loaded.embedding_model == "nvidia/nemotron-3.5-embed-1b"
 
 
 def test_the_embedding_model_env_var_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -225,9 +226,32 @@ def test_the_embedding_model_env_var_is_read(monkeypatch: pytest.MonkeyPatch) ->
     below cannot see that, so this pins the value arriving at all.
     """
 
-    monkeypatch.setenv("NVIDIA_EMBEDDING_MODEL", "nvidia/nv-embedqa-e5-v5-probe")
+    monkeypatch.setenv("NVIDIA_EMBEDDING_MODEL", "nvidia/probe")
 
-    assert settings().embedding_model == "nvidia/nv-embedqa-e5-v5-probe"
+    assert settings().embedding_model == "nvidia/probe"
+
+
+def test_the_embedding_default_is_not_a_retired_model() -> None:
+    """The default must be a model the key can actually call. `nv-embedqa-e5-v5`
+    was this default and returns 410 Gone from NVIDIA, so every deployment that
+    relied on the default failed to build its index and said nothing about why."""
+
+    assert settings().embedding_model == "nvidia/nemotron-3.5-embed-1b"
+
+
+def test_the_rerank_model_env_var_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`rerank_model` is read by nothing yet, so a name that reached nothing would
+    be invisible until the step that consumes it. The value is asserted distinct
+    from the default for that reason: only a value the default does not equal
+    distinguishes a variable that arrives from one that is accepted and dropped."""
+
+    monkeypatch.setenv("NVIDIA_RERANK_MODEL", "nvidia/probe")
+
+    assert settings().rerank_model == "nvidia/probe"
+
+
+def test_the_rerank_model_defaults_to_the_nemotron_reranker() -> None:
+    assert settings().rerank_model == "nvidia/nemotron-3.5-rerank-1b"
 
 
 def test_the_passkey_deployment_defaults_to_localhost() -> None:

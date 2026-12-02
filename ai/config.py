@@ -63,7 +63,14 @@ class Settings(BaseSettings):
     embedding_model: Annotated[
         str,
         Field(validation_alias=AliasChoices("NVIDIA_EMBEDDING_MODEL", "EMBEDDING_MODEL")),
-    ] = "nvidia/nv-embedqa-e5-v5"
+    ] = "nvidia/nemotron-3.5-embed-1b"
+    # Read by nothing yet: `ai/rag/store.py` ranks by embedding cosine similarity
+    # and never calls a reranker, so this is the configured value for the step that
+    # adds one rather than a value in use.
+    rerank_model: Annotated[
+        str,
+        Field(validation_alias=AliasChoices("NVIDIA_RERANK_MODEL", "RERANK_MODEL")),
+    ] = "nvidia/nemotron-3.5-rerank-1b"
     base_url: Annotated[Url, Field(validation_alias=AliasChoices("NVIDIA_BASE_URL", "CONCIERGE_PROVIDER_URL"))]
     port: TcpPort = 8000
     host: str = "127.0.0.1"
