@@ -22,6 +22,15 @@ services:
         value: https://integrate.api.nvidia.com/v1
       - key: NVIDIA_MODEL
         value: stepfun-ai/step-5-preview
+      # Passkeys name the frontend, not this service. The browser never calls
+      # Python directly: lib/api/auth-backend.ts proxies every ceremony through a
+      # Next.js route handler, so the origin a visitor really performs the gesture
+      # in is the site's own. RP_ID taken from the request instead of configuration
+      # is the common WebAuthn misconfiguration (ai/auth/webauthn.py).
+      - key: WEBAUTHN_RP_ID
+        value: lavenderhomes.vercel.app
+      - key: WEBAUTHN_ORIGINS
+        value: https://lavenderhomes.vercel.app
       # A signing key is 32 random bytes with no known-correct value, so Render
       # generates one. Keep it out of source control; rotating it revokes every
       # session signed with the old one.
