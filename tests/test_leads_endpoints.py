@@ -173,6 +173,17 @@ def test_an_agent_name_is_the_actor_it_names_not_the_signed_in_user(
     assert entries[0]["actor"] == "agent:acquire-bot"
 
 
+def test_an_agent_name_without_a_session_is_refused(client: TestClient) -> None:
+    response = client.post(
+        "/api/leads",
+        json={"name": "Rae Lin", "reference": "TR-2003", "contact": "rae@example.com"},
+        headers={"X-Agent-Name": "acquire-bot"},
+    )
+
+    assert response.status_code == 401
+    assert "Sign in" in response.json()["error"]
+
+
 def test_a_stage_change_writes_one_entry_with_before_and_after(client: TestClient, tmp_path: Path) -> None:
     headers = signed_in(client)
     lead_id = capture(tmp_path / "leads.json")

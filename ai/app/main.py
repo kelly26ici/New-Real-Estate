@@ -477,26 +477,32 @@ def create_app(config: Settings | None = None) -> FastAPI:
 
     # -- writing the pipeline ----------------------------------------------
     #
-    # Every one of these names its actor. A person is the email their session
-    # signed in with; a request that carries `x-agent-name` records that
-    # instead, so a change a program made is distinguishable from a change the
-    # operator made. The header is read here, once, so no route can forget it.
+    # Every one of these names its actor, and every one of them requires a
+    # session first. A person is the email their session signed in with; a
+    # request that also carries `x-agent-name` records that instead, so a change
+    # a program made is distinguishable from a change the operator made. Both are
+    # read here, once, so no route can forget either one.
 
     def acting_on(
         x_agent_name: str,
         authorization: Annotated[str, Header(alias="Authorization")] = "",
     ) -> str:
-        """The signed-in account's email, or the agent name the request named.
+        """The signed-in account's email, or the agent name they asked to act as.
 
-        `x-agent-name` wins when it is present, because the header is the acting
-        identity: a program acting on an operator's behalf records the program,
-        which is the name that has to appear in the activity log for a reader to
-        know a person did not make the call.
+        The session comes first and always: `x-agent-name` names who is acting,
+        it does not establish that anyone is. Checking the header first would let
+        any caller name an actor without signing in, which is how a request made
+        by nobody became a change attributed to somebody.
+
+        Once a session is proven, the header still wins, because a program acting
+        on an operator's behalf records the program: that is the name that has to
+        appear in the activity log for a reader to know a person did not make the
+        call.
         """
 
+        account = signed_in(store, authorization, "Sign in to make this change.")
         if x_agent_name.strip():
             return f"agent:{x_agent_name.strip()}"
-        account = signed_in(store, authorization, "Sign in to make this change.")
         return account.email
 
     @app.post("/api/leads")
