@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: atlas-concierge
+    runtime: python
+    plan: free
+    branch: main
+    autoDeploy: true
+    healthCheckPath: /healthz
+    # pip, not Poetry: this repo has no poetry.lock and no [tool.poetry] or
+    # [tool.uv] section, so there is no lockfile for Render to install from.
+    buildCommand: pip install -r requirements.txt
+    # create_app is an application factory, not a module-level ASGI object, so
+    # uvicorn needs --factory to call it. 0.0.0.0 because Render's proxy cannot
+    # reach a process bound to the 127.0.0.1 default in ai/config.py.
+    startCommand: python -m uvicorn --factory ai.app.main:create_app --host 0.0.0.0 --port $PORT
+    envVars:
+      # Public and already recorded in .env.example, so they are values here
+      # rather than things to fill in the Dashboard.
+      - key: NVIDIA_BASE_URL
+        value: https://integrate.api.nvidia.com/v1
+      - key: NVIDIA_MODEL
+        value: stepfun-ai/step-5-preview
+      # A signing key is 32 random bytes with no known-correct value, so Render
+      # generates one. Keep it out of source control; rotating it revokes every
+      # session signed with the old one.
+      - key: AUTH_SIGNING_KEY
+        generateValue: true
+      # The NVIDIA key is a credential: never committed, filled in the Dashboard.
+      - key: NVIDIA_API_KEY
+        sync: false
