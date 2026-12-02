@@ -293,9 +293,12 @@ class LeadStore:
     def approve(self, lead_id: str, snapshot_id: str, actor: str) -> UnderwritingSnapshot:
         """Record a human's approval of one snapshot.
 
-        Refuses an actor that names a program, and logs the refusal: approving is
-        a decision, and a name that identifies a program has not made one. The
-        refusal is the store's, so a second entry point cannot disagree about it.
+        Refuses an actor that names a program: approving is a decision, and a
+        name that identifies a program has not made one. The refusal is the
+        store's, so a second entry point cannot disagree about it. It is raised
+        before anything is written, so no activity entry records it and the cause
+        is not written anywhere — the caller's 403 is the only record. Making a
+        refused approval auditable is a separate requirement.
 
         A snapshot already approved is refused rather than re-approved: an
         approval is a decision that was made, and letting it be made twice would
