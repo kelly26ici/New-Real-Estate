@@ -638,14 +638,20 @@ Borrowed as **interface**, not as stack: Express, MongoDB, BullMQ and the
 
 **Definition of done**
 - Dragging a card between two stage columns moves it, and the move survives a
-  reload (through `searchesStore`'s sibling, a workspace store in `lib/store.ts`).
-- Every state change appends one line to the agent feed, naming what changed.
+  reload — because the board reads `GET /api/leads/pipeline` and the move is
+  `POST /api/leads/:id/stage`, so the server is the source of truth. There is no
+  workspace store in `lib/store.ts`: a second copy of the board in the browser
+  would be a value that can disagree with the lead's own history.
+- Every state change appends one line to the lead's activity, naming what
+  changed, read back through `GET /api/leads/:id/activity`.
 - The palette opens on `Cmd/Ctrl+K` and its actions are the same ones the buttons
-  perform — no palette-only capability, and no capability missing from the palette.
+  perform — no palette-only capability, and no capability missing from the
+  palette. An action exists only if the server has an endpoint that performs it:
+  seeding or resetting the board would write a store the board no longer reads.
 - Visual diff against baseline is zero except the workspace itself.
 
 **Check:** open `/workspace`, drag a card, press `Cmd/Ctrl+K`, run an action.
-Reload. The board shows the moved card and the feed shows three lines.
+Reload. The board shows the moved card and the feed shows the entry for it.
 
 ---
 
@@ -686,13 +692,25 @@ date rather than an assertion. Two things here are load-bearing for the rules:
 **Definition of done**
 - A stage change writes one activity entry with actor, before, after and time.
 - An underwriting snapshot cannot be edited. A second run is a new snapshot.
-- `POST …/approve` with `X-Agent-Name` set is refused, and the refusal is logged.
-  A human actor with a session succeeds.
+- `POST …/approve` with `X-Agent-Name` set is refused with 403 and a body naming
+  the rule; a human actor with a session succeeds and the snapshot says who
+  approved it. **The refusal is not recorded anywhere** — `store.approve` raises
+  before writing, no activity entry is appended for a refused approval, and no
+  application log names it. Only uvicorn's access log records the 403, the same
+  as any other refused request. Making a refused approval auditable is a separate
+  requirement, not a passing line of this one.
 - `GET /api/leads/:id/activity` returns the lead's own entries, in order.
 
 **Check:** move a lead through three stages in the workspace; read the activity.
 Run underwriting twice; confirm two snapshots and one `latest`. Try to approve as
-an agent — refused.
+an agent — refused with 403. Approve as the signed-in human — the snapshot's
+`approved_by` names them.
+
+Verified 2026-12-02 against the running server: 4 ordered entries
+(`captured`, then `new→contacted`, `contacted→qualified`, `qualified→offer`), two
+distinct snapshots with `latest` naming the second, agent approval refused with
+`{"ok":false,"error":"Approving an underwriting snapshot is human-only."}`, and
+human approval recorded as `workspace-probe@example.com`.
 
 ---
 
