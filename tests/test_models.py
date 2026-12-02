@@ -19,6 +19,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from pydantic import AnyHttpUrl, SecretStr
 
 from ai.config import Settings
 from ai.models import create_model
@@ -27,10 +28,10 @@ from ai.models import create_model
 @pytest.fixture
 def settings() -> Settings:
     return Settings(
-        nvidia_api_key="nvapi-test-key",
+        nvidia_api_key=SecretStr("nvapi-test-key"),
         model="stepfun-ai/step-5-preview",
         embedding_model="nvidia/nemotron-3.5-embed-1b",
-        base_url="https://integrate.api.nvidia.com/v1",
+        base_url=AnyHttpUrl("https://integrate.api.nvidia.com/v1"),
         port=8000,
         host="127.0.0.1",
         catalogue_path=Path("data/properties.json"),
@@ -38,7 +39,7 @@ def settings() -> Settings:
         # Nothing here touches the session tokens, but the field is required so a
         # process without a signing key fails at startup rather than signing with
         # a default. The model tests satisfy it and ignore it.
-        signing_key="a-signing-key-for-model-tests",
+        signing_key=SecretStr("a-signing-key-for-model-tests"),
         account_store_path=Path("data/users/users.json"),
     )
 
