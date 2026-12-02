@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import AnyHttpUrl, SecretStr
 
 from ai.app.main import create_app
 
@@ -25,10 +26,10 @@ def configured(tmp_path: Path) -> Any:
     from ai.config import Settings
 
     return Settings(
-        nvidia_api_key="nvapi-test-key",
+        nvidia_api_key=SecretStr("nvapi-test-key"),
         model="stepfun-ai/step-5-preview",
-        base_url="https://integrate.api.nvidia.com/v1",
-        signing_key="a-signing-key-for-endpoint-tests",
+        base_url=AnyHttpUrl("https://integrate.api.nvidia.com/v1"),
+        signing_key=SecretStr("a-signing-key-for-endpoint-tests"),
         account_store_path=tmp_path / "users.json",
         leads_store_path=tmp_path / "leads.json",
     )
