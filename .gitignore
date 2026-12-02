@@ -53,3 +53,7 @@ __pycache__/
 
 # registered accounts: password digests and session state, kept out of the repo
 /data/users/
+# lead pipeline state the app writes at runtime
+/data/leads/
+# probe scripts written by checkpoints, not part of the app
+/data/checklists/
