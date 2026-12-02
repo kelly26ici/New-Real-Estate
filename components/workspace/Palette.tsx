@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { resetWorkspace, seedLeads } from "@/lib/store";
 import type { Dict } from "@/lib/i18n";
 
 export interface PaletteAction {
@@ -60,10 +59,15 @@ export function Palette({ open, onClose, t, actions }: {
   );
 }
 
-/** Actions offered by the workspace toolbar. Both drives — button and palette — call these. */
-export function useWorkspaceActions(t: Dict["workspace"], onDone: () => void): PaletteAction[] {
+/**
+ * Actions offered by the workspace toolbar. Both drives — button and palette — call these.
+ *
+ * An action exists only if the server has an endpoint that performs it: "seed the
+ * board" and "reset the board" would write a store the board no longer reads, so
+ * they would report a change that did not happen.
+ */
+export function useWorkspaceActions(t: Dict["workspace"], onDone: () => void, reload: () => void): PaletteAction[] {
   return [
-    { id: "seed", label: t.actions.seed, run: () => { seedLeads(); onDone(); } },
-    { id: "reset", label: t.actions.reset, run: () => { resetWorkspace(); onDone(); } },
+    { id: "refresh", label: t.actions.refresh, run: reload },
   ];
 }
