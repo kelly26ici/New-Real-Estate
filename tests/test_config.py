@@ -216,6 +216,20 @@ def test_blank_optional_values_fall_back_to_the_default(monkeypatch: pytest.Monk
     assert loaded.embedding_model == "nvidia/nv-embedqa-e5-v5"
 
 
+def test_the_embedding_model_env_var_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The name `.env.example` documents must reach the field.
+
+    `embedding_model` was the one optional field without an explicit alias, so
+    the documented `NVIDIA_EMBEDDING_MODEL` was accepted and dropped: a model set
+    by hand was replaced by the default with no error. Asserting only the default
+    below cannot see that, so this pins the value arriving at all.
+    """
+
+    monkeypatch.setenv("NVIDIA_EMBEDDING_MODEL", "nvidia/nv-embedqa-e5-v5-probe")
+
+    assert settings().embedding_model == "nvidia/nv-embedqa-e5-v5-probe"
+
+
 def test_the_passkey_deployment_defaults_to_localhost() -> None:
     loaded = settings()
 

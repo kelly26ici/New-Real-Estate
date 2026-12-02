@@ -55,7 +55,15 @@ class Settings(BaseSettings):
     model: str = Field(
         validation_alias=AliasChoices("NVIDIA_MODEL", "CONCIERGE_MODEL"),
     )
-    embedding_model: Annotated[str, Field(default="nvidia/nv-embedqa-e5-v5")] = "nvidia/nv-embedqa-e5-v5"
+    # Named explicitly for the reason `request_timeout` gives: `.env.example`
+    # documents `NVIDIA_EMBEDDING_MODEL`, and the `EMBEDDING_MODEL` the field name
+    # derives is a different variable. Without the alias the documented name is
+    # accepted and dropped, so an embedding model set by hand is silently
+    # replaced by this default and nothing says so.
+    embedding_model: Annotated[
+        str,
+        Field(validation_alias=AliasChoices("NVIDIA_EMBEDDING_MODEL", "EMBEDDING_MODEL")),
+    ] = "nvidia/nv-embedqa-e5-v5"
     base_url: Annotated[Url, Field(validation_alias=AliasChoices("NVIDIA_BASE_URL", "CONCIERGE_PROVIDER_URL"))]
     port: TcpPort = 8000
     host: str = "127.0.0.1"
