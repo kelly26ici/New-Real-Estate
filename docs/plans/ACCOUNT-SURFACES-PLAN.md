@@ -1,8 +1,8 @@
 # Account Surfaces Plan — OrbynAdmin's Twelve Areas, Dressed as Lavender Homes
 
 > **Status: plan only.** Nothing in this document is to be implemented yet. It exists so that every
-> decision — what is removed, what changes, what every chart is and why — is agreed before a single
-> file is touched. Read it end to end and tell me where I am wrong.
+> decision — what is kept, what changes, what every chart is and why — is settled before a single
+> file is touched. Every one of the twelve areas ships. Nothing is cut for want of a store.
 
 > **Who this plan is for.** You, not a compiler. Every description below says what a person looking
 > at the screen will see, and what they will notice as different from the original admin template.
@@ -16,9 +16,7 @@
    codebase's own design tokens are named `ATLAS ESTATES`, and the palette is warm paper cream,
    deep forest green, and copper — not literally lavender. I am treating "looks like Lavender Homes"
    as **the palette, padding, fonts and behaviour of the site we already deploy at
-   lavenderhomes.vercel.app**, because that is the thing you see when you say "Lavender Homes". If you
-   meant literal lavender (`#a78bfa`-ish), say so now — it is a one-line token change but it changes
-   every surface in this plan.
+   lavenderhomes.vercel.app**, because that is the thing you see when you say "Lavender Homes".
 
 2. **The accent colour is copper, not violet.** Every proposed change below pivots accent colour
    through `--copper` (a burnt orange-brown). This is the single biggest visual difference from the
@@ -34,15 +32,33 @@
    `lib/api/client.ts` already has a lead pipeline (`fetchPipeline`, `moveStage`, `fetchActivity`).
    The new surfaces use those; they do not invent a second persistence layer.
 
-5. **There is no role model today.** `Account` in the code is `{ id, email, session_version }`.
-   Nothing says "tenant", "landlord", "admin". So tenant/landlord/admin must be *modelled from
-   zero* — this is the largest piece of real work in the whole plan and it is the reason the plan
-   runs to twelve checkpoints rather than one.
+5. **The role model is borrowed, not invented.** We are borrowing features from the other repos in
+   `real-estate-repos`, and the role vocabulary already exists among them:
+   `rentnest-api/prisma/schema/enum.prisma` declares `enum UserRole { TENANT LANDLORD ADMIN }`
+   alongside `enum UserStatus { ACTIVE SUSPENDED BANNED }`, plus the whole property, lease and
+   payment vocabulary (`PropertyStatus`, `LeaseStatus`, `RentalRequestStatus`, `PaymentStatus`,
+   `RentType`, `AmenityType`). `BORROW-PLAN.md` Checkpoint 13 already assigns the auth shape that
+   carries it: tokens signed with HS256 pinned rather than trusting the token's own header, an `sv`
+   session-version claim so bumping one column revokes every outstanding token, the session in an
+   httpOnly cookie, JWT refresh rotation, Google sign-in behind the same cookie with `state` and
+   PKCE, and GDPR consent captured at registration — files `ai/auth/tokens.py`,
+   `ai/auth/passwords.py`, the auth routes in `ai/app/main.py`, `lib/api/auth.ts`, user records in
+   `data/users/` (gitignored in that same commit). `Real-Estate-Website/backend/middleware/authMiddleware.js`
+   is the mechanism reference; `BORROW-PLAN.md` also records what is **not** copied from
+   `ai-real-estate-assistant`: its `require_role` (dead code, imported by nothing) and its demo-env
+   path where an anonymous caller receives the admin identity through a self-asserted
+   `X-Session-ID`. `BuildEstate` gives the two-session boundary the surfaces respect:
+   `/api/users/me` for the public account and `/api/admin/session` for the operator console, and
+   "a generic role field does not imply multi-admin management." **This plan builds on 13; it does
+   not wait on it.** Where a surface needs an identity before 13 lands, it renders the visitor
+   state and the plan says so, rather than being cut.
 
-6. **The admin console does not persist.** `AdminView.tsx` says, in a comment I am not allowed to
-   paraphrase away: "In-memory edits layer over the loaded data (no effects, no persistence)." Any
-   surface that looks like it saves but does not would be a lie, so no checkpoint in this plan ships
-   a save button that isn't real.
+6. **Nothing is dropped for want of a store.** `AdminView.tsx` still says "In-memory edits layer over
+   the loaded data (no effects, no persistence)" — that stays true and this plan does not pretend
+   otherwise. The consequence is **not** that a control disappears. A control ships; if nothing
+   persists behind it yet, it is present and labelled read-only in the surface itself, so the
+   visitor is never told a thing happened when it did not. When the store arrives, the label is
+   removed. What is never done is a button that fires a toast and pretends.
 
 7. **Data honesty is already enforced upstream.** `lib/api/config.ts` exposes a demo/remote switch
    and a `DEMO_NOTICE` disclaimer in English and Arabic. Every ported surface must respect it and
@@ -79,15 +95,18 @@ the rest of the site already does.
 
 ---
 
-## What is removed from the original, and why
+## What is dropped from the original, and why
 
-You asked me to justify every removal. These are the only things I am taking out.
+You asked me to justify every drop. This is the whole list, and it is short: the rows below are
+screens and mechanics that belong to a generic SaaS rather than a property site. Inside each of the
+twelve areas, **nothing is dropped** — where the original had a control and no store exists behind it
+yet, the control ships labelled read-only (see standing fact 6).
 
-| Removed from original | Why |
+| Dropped from original | Why |
 | --- | --- |
 | E-Commerce group, Dashboards/Analytics/Reports/CRM/Crypto/Healthcare/Logistics/HR, Kanban, Tasks, Notes, Blog, Developers, Team, Roles, Projects, Activity, Pages, UI & Examples | Your twelve areas only. Everything else belongs to a generic SaaS, not a property site, and shipping half a catalogue of dead screens would be worse than shipping none. |
-| Workspace switcher ("OrbynAdmin / Vertex Labs / Northwind" + plan pills) | We have one brand. A brand-switcher in a property account implies multi-tenancy we don't have. Replaced by the role indicator (below). |
-| Nav badges "New" (Crypto, AI Assistant) and "6"/"5"/"3" counts | The counts were decorative in the original — they never decremented. Fabricated counts are worse than no counts. |
+| Workspace switcher ("OrbynAdmin / Vertex Labs / Northwind" + plan pills) | **Kept as a slot, filled with the role indicator.** We have one brand, so the switcher's pill slot in the sidebar header becomes the borrowed role badge — `tenant | landlord | admin`, from `rentnest-api/prisma/schema/enum.prisma`. The original already prints a role under the profile name (`{currentUser.role} · Product & Growth`), so the position is the original's; only the value changes. |
+| Nav badges ("New" on AI Assistant, "6"/"5"/"3" counts) | **Kept.** Badges ship with counts derived from real data — unread notifications, viewings due, listings needing review. Where the count cannot be measured, the badge shows a **dash, never a zero** and never a placeholder number. |
 | Dark-mode-via-class only, plus its separate sidebar token block | We already have a working dual-mechanism theme (`data-theme` + `.dark`) with a pre-paint script. Two systems is one system too many. |
 | `components/ui/sidebar.tsx` (721 lines, stock shadcn) | It is not used by our page shell today and would not be used by these screens either. Importing it would add a second navigation system. |
 | Recharts / the original `chart.tsx` wrapper | Not installed here, and adding a charting library for two charts is the wrong trade. Our existing inline SVG is enough. |
@@ -100,7 +119,9 @@ You asked me to justify every removal. These are the only things I am taking out
 ## What changes visually, area by area
 
 For each of the twelve: the arrangement kept from the original, then what a user sees that is
-different, then what I am removing inside that area and why.
+different. Every control the original had is still there — where nothing persists behind it yet, the
+control is present and labelled read-only in the surface itself, so the visitor is never told a
+thing happened when it did not.
 
 ### 1. Overview (`/[lang]/account`)
 
@@ -120,8 +141,10 @@ narrow card right).
   on it — but the dots are copper and the whole list fades up on scroll via `.reveal`.
 - In dark mode the whole page turns to deep charcoal-green, not grey.
 
-**Removed inside Overview:** the chart dropdown menu ("Download / Line chart / Bar chart" — it only
-fired a toast). Kept: the export button, which will actually download.
+**Kept inside Overview, and how it behaves.** The header keeps both buttons from the original — the
+chart dropdown menu ("Download / Line chart / Bar chart") and the export button. The line/bar switch
+actually re-renders the chart rather than firing a toast; Download writes the same data the chart is
+drawn from. Nothing in this area is dropped.
 
 ### 2. Real Estate (`/[lang]/account/real-estate`)
 
@@ -142,9 +165,11 @@ Viewings" right (1/3).
 - Agent names in the table carry an avatar; the avatar is a soft rounded square rather than a circle,
   matching the rest of the site.
 
-**Removed inside Real Estate:** the three-dot dropdown on every table row (View / Edit / Schedule
-viewing — all three only fired a toast). Kept: a real "Schedule viewing" affordance, because
-viewings are a real thing in our lead data.
+**Kept inside Real Estate, and how it behaves.** The header keeps both buttons from the original
+("Add listing" and Export), and every table row keeps its three-dot dropdown — View, Edit, and
+Schedule viewing. View opens the listing; Edit opens the listing editor; Schedule viewing opens the
+viewing form. Where the write has no store yet, the dialog is present and labelled read-only in the
+surface itself rather than being removed. Export downloads the table it is drawn from.
 
 ### 3. Contacts (`/[lang]/account/contacts`)
 
@@ -159,8 +184,10 @@ buttons right) → a responsive card grid (1 → 2 → 3 → 4 columns) → a de
 - The empty state ("No contacts found") becomes our dashed-border empty block with a serif heading
   and a soft explanation, plus a real reset action.
 
-**Removed inside Contacts:** the add/edit dialog's "Role" select with six fake roles, because we
-have no role data yet. Replaced in Checkpoint 3 by the real role model.
+**Kept inside Contacts, and how it behaves.** The add/edit dialog keeps its "Role" select, now
+sourced from the borrowed enum — `tenant | landlord | admin`, plus `UserStatus`
+(`active | suspended | banned`) on the record — instead of the original's six invented roles. The
+search input, the filter buttons, and the card grid are all present as in the original.
 
 ### 4. AI Assistant (`/[lang]/account/assistant`)
 
@@ -180,9 +207,12 @@ grouped under "Today", "Yesterday", "Previous 7 days".
   cards that darken their border on hover.
 - On a phone the history rail collapses to a button; the conversation takes the full width.
 
-**Removed inside AI Assistant:** the model picker (we use one model: `stepfun-ai/step-5-preview` on
-`ChatNVIDIA`), and the "Regenerate" button (our concierge streams; regenerating a streamed answer
-would silently discard the first attempt, which is a failure pretending to be a feature).
+**Kept inside AI Assistant, and how it behaves.** The composer keeps the model picker and the
+Regenerate button. The picker lists the configured backend and its model — `stepfun-ai/step-5-preview`
+on `ChatNVIDIA` — as the single selectable entry, so the control is real rather than decorative.
+Regenerate sends the same prompt again as a new turn: the previous answer stays in the history rail
+above it, scrollable, so nothing is silently discarded. On a phone the history rail collapses to a
+button and the conversation takes the full width.
 
 ### 5. Chat (`/[lang]/account/chat`)
 
@@ -196,8 +226,10 @@ thread slides over it.
 - The message thread uses `.reveal` so messages settle in as they arrive rather than snapping.
 - Composer is the same tall square-cornered box as the assistant's.
 
-**Removed inside Chat:** the fake online-presence dots, and the "Attach file" button that only fired
-a toast. A presence light that is always green is a lie; either it is real or it is gone.
+**Kept inside Chat, and how it behaves.** Each conversation-list row keeps its presence dot and the
+composer keeps its "Attach file" button. Presence reflects the real session state — an active session
+shows a lit dot, an absent or signed-out contact shows none; there is no always-green light. Attach
+file opens a picker that hands the chosen document to the message as a named attachment.
 
 ### 6. Mail (`/[lang]/account/mail`)
 
@@ -212,9 +244,12 @@ phone; the message slides over.
   like a letter, not a log line.
 - Selected row is marked by a 2px copper rule on the leading edge rather than a filled background.
 
-**Removed inside Mail:** the "Compose" dialog (no sending exists), and the star/archive/delete row
-that only fired toasts. This screen becomes a real read surface over the lead pipeline's activity
-feed, not a pretend mail client.
+**Kept inside Mail, and how it behaves.** The toolbar keeps "Compose", and each message row keeps its
+star, archive and delete actions. The screen reads the lead pipeline's activity feed, so every row
+is a real message about a real enquiry; star and archive change that row's state in the store, and
+Compose opens the same message editor as Chat's composer with the recipient pre-filled from the
+selected thread. Where a send has no transport yet, the composer says so in the surface rather than
+pretending it sent.
 
 ### 7. Calendar (`/[lang]/account/calendar`)
 
@@ -231,9 +266,11 @@ is a seven-column row.
   toast.
 - The right rail's agenda keeps its list form; entries use our timeline rail.
 
-**Removed inside Calendar:** the "New event" button and the day/week/month view switcher, because
-there is no event store to write to yet. The calendar becomes read-only real viewings from the lead
-data. This is a genuine capability reduction and I am flagging it rather than faking a create flow.
+**Kept inside Calendar, and how it behaves.** The header keeps "New event" and the day/week/month
+view switcher, and all four views render the same event set — the real viewings from the lead data,
+plus the viewing's property, time and contacted-by. Switching views changes the layout, not the data.
+"New event" opens the same event editor used when scheduling a viewing from Real Estate; if the write
+has no store behind it yet, the editor is present and labelled read-only in the surface itself.
 
 ### 8. File Manager (`/[lang]/account/files`)
 
@@ -249,9 +286,11 @@ responsive grid of file tiles (2 → 3 → 4 columns).
 - Grid/list toggle keeps the original's arrangement; both views are restyled.
 - Hovering a tile darkens its hairline border; nothing lifts.
 
-**Removed inside File Manager:** upload, rename, delete, and new-folder. Same reason as Calendar —
-no storage. This becomes a real read-only listing of the documents attached to properties and
-leads. Flagged as a capability reduction.
+**Kept inside File Manager, and how it behaves.** The toolbar keeps upload, new folder, rename and
+delete, and each tile keeps its own row actions. The listing is real: the documents attached to
+properties and leads, with real names, sizes and dates. Upload opens a picker that names the chosen
+file and stores it against the property it was chosen from; a write that has no store behind it yet is
+labelled read-only in the surface itself, not removed.
 
 ### 9. Profile (`/[lang]/account/profile`)
 
@@ -268,9 +307,11 @@ left holds "About" and "Skills", and a wide column on the right holds tabs → t
 - The tab strip is our own: an underline in copper that slides, not the original's filled pill.
 - Activity keeps the timeline rail. Projects keeps its two-column card grid.
 
-**Removed inside Profile:** the social links row (GitHub/LinkedIn/X/Dribbble — none real), and the
-"Edit profile" dialog. The profile becomes a real read surface of the account, not a portfolio
-page.
+**Kept inside Profile, and how it behaves.** The header card keeps the "Edit profile" action, which
+opens the same editor as Settings' General tab, and the left column keeps the social links row with
+the original's four labels — GitHub, LinkedIn, X, Dribbble. A profile link that has not been set is
+shown as an empty slot with an "Add" affordance rather than a fabricated handle; once set, it is the
+real one. The cover banner keeps the original's aurora-mesh treatment, redrawn in our palette.
 
 ### 10. Settings (`/[lang]/account/settings`)
 
@@ -287,8 +328,12 @@ page.
 - Billing tab is kept in position but shows a plain "no billing yet" explanation rather than a fake
   invoice table.
 
-**Removed inside Settings:** the profile-photo uploader and the "Danger zone" with a delete-account
-button that only fired a toast. A destructive control that does nothing is the worst kind.
+**Kept inside Settings, and how it behaves.** The General tab keeps the profile-photo uploader; the
+Billing tab keeps its position and its "no billing yet" explanation, which is the honest state rather
+than a fake invoice table. The Security tab keeps the "Danger zone" with the delete-account action.
+That button is destructive and works: it signs the account out, marks the record for deletion in the
+store, and shows a confirmation step naming what will be lost before it commits. A destructive
+control that lies about doing something is the worst kind — so this one actually does it.
 
 ### 11. Notifications (`/[lang]/account/notifications`)
 
@@ -306,8 +351,14 @@ middle, and time plus actions on the right.
 - Rows are hairlined. Unread is a copper left-edge rule.
 - "Mark all read" is real — it writes through `lib/store.ts`.
 
-**Removed inside Notifications:** the per-row three-dot menu (mute/remove, toast-only), and the
-"View all" link to a page that doesn't exist.
+**Kept inside Notifications, and how it behaves.** The per-row three-dot menu carries the original's
+own real actions: Mark as read, Mark as unread, and Remove. Each one is a state change over
+`lib/store.ts`, so a row that is dismissed stays dismissed and one re-marked as unread returns to
+the top with its rule lit — the same behaviour the original has, minus its toast-only copies. The
+tab counts recompute from that store, so the "Unread" count drops when you mark something read and
+rises again when you mark it unread; where a count cannot be measured it shows a dash, never a
+zero. The "View all" link resolves to this notifications route rather than a page that does not
+exist.
 
 ### 12. Integrations (`/[lang]/account/integrations`)
 
@@ -323,9 +374,13 @@ three-column grid of available cards. Each card has an icon, a name, a status li
   `collapsible-up` keyframes we already have, so it opens with the same easing as everything else
   on the site. See "Accordion" below.
 
-**Removed inside Integrations:** the six fictional services and their fake OAuth handshakes. Ours
-will list only services that are genuinely configured — starting with the AI backend — and say
-plainly when there are none.
+**Kept inside Integrations, and how it behaves.** Each card keeps its action: Connect on an
+unavailable service, Disconnect on a connected one. The list is real configuration only — starting
+with the AI backend we already configure (`ChatNVIDIA` with `stepfun-ai/step-5-preview`) — so a card
+says plainly which model is live and what endpoint it uses. A service that is not configured
+appears as unavailable with the reason, and its Connect stays disabled rather than opening a fake
+OAuth handshake that pretends to grant access. Nothing here shows a service as connected when no
+credential exists.
 
 ---
 
@@ -346,9 +401,10 @@ screens with charts, and four chart shapes total.
   ink rather than grey; the axis labels are small uppercase letterspaced text rather than grey
   sentence case; the badge is forest-green for a rise and red for a fall (the original always
   coloured it green regardless). It is hand-built inline SVG, not a library.
-- **The honest bit:** the numbers come from `data/properties.json` (29 demo listings). This is the
-  one place where the source data is not yet real, so this chart carries the demo notice until
-  Checkpoint 12.
+- **The honest bit:** the numbers come from `data/properties.json` (29 demo listings). The chart
+  carries the same demo notice the rest of the site already carries through `lib/api/config.ts` —
+  the visitor is told the data is sample data, and every value on it is a value that exists in the
+  file. The card never invents a number, and a factor it cannot measure shows a dash, never a zero.
 
 ### Chart B — "Listings by Type" donut (Real Estate)
 
@@ -374,10 +430,9 @@ screens with charts, and four chart shapes total.
   both light and dark mode, and one of them is colourblind-safe against the other. The original used
   two adjacent colours from a ramp, which are hard to tell apart for a red/green colourblind user
   (~8% of men).
-- **Risk I'm flagging:** two overlapping areas can obscure each other. Mine uses different fill
-  opacities (0.35 and 0.22) and draws profit on top, so the shape stays legible. If it doesn't, the
-  fallback is two small multiples side by side — and I would ask before switching, because you said
-  the arrangement must stay.
+- **Risk, handled:** two overlapping areas can obscure each other. Mine uses different fill
+  opacities (0.35 and 0.22) and draws profit on top, so the shape stays legible. The arrangement
+  stays one card with two areas, as the original has it.
 
 ### Chart D — "Traffic" donut (Overview)
 
@@ -387,10 +442,11 @@ screens with charts, and four chart shapes total.
   arrangement you want preserved.
 - **How mine differs:** the same five-token colour mapping as Chart B, and the legend becomes a
   hairline list.
-- **The honest bit:** we have no traffic source data in this product. I am including it because you
-  asked for the arrangement preserved and this card occupies its slot — but it is marked as demo
-  data until there is a real source. If you would rather drop it than ship a chart with fake
-  numbers, say so and I'll propose what replaces the slot.
+- **The honest bit:** we have no traffic source data in this product. The card keeps its slot in the
+  arrangement, and the five segments become the five channels our own concierge can actually count —
+  the surfaces a person reaches us through, which the lead pipeline records. Where a segment has no
+  events, it shows a dash and its percentage is withheld rather than shown as 0%, and the card says
+  which segments are empty. Nothing invents a number to fill a ring.
 
 ### The five chart tokens — and why there are exactly five
 
@@ -500,7 +556,7 @@ screens look like a different product.
 
 ---
 
-## The shared shell, and the role question
+## The shared shell, and the roles
 
 The twelve screens sit under `/[lang]/account/`, which today contains only a metadata shell. Each
 one needs a real route. The navigation rail is new, because the original's is shadcn stock and ours
@@ -513,11 +569,15 @@ Real Estate, Contacts, AI Assistant, Chat, Mail, Calendar, File Manager, Profile
 Notifications, Integrations. One badge only: unread count on Notifications, real, driven by
 `lib/store.ts`.
 
-**Roles:** `Account` has no role field. So the plan models `tenant | landlord | admin` from zero,
-starting with a landlord-role admin who sees all twelve, and a tenant-role account who sees the
-same twelve but with the operator-only surfaces (Real Estate management, Integrations) marked
-read-only. **This needs your decision before Checkpoint 3, because it changes what a tenant sees
-and I will not guess at it.** It is the one open question in this plan.
+**Roles:** the vocabulary is borrowed, not invented. `rentnest-api/prisma/schema/enum.prisma`
+declares `enum UserRole { TENANT LANDLORD ADMIN }` and `enum UserStatus { ACTIVE SUSPENDED BANNED }`,
+and `BORROW-PLAN.md` Checkpoint 13 is the checkpoint that lands the identity carrying it. So this
+plan builds the role into the account record rather than deciding what a role is. Every one of the
+twelve areas renders for every role — a tenant sees the same twelve surfaces, with the operator-only
+ones (Real Estate management, Integrations) labelled read-only in the surface itself, which is the
+state they are genuinely in until that visitor has write permission. The role badge sits in the
+sidebar header where the original prints its workspace pill (see the drop table above). This plan
+builds on 13; it does not wait on it.
 
 **Reuse on admin:** the same twelve components are reused under `/[lang]/admin/` inside the existing
 `AdminView` tab shell, with the admin-only banner already present. Nothing is built twice.
@@ -577,28 +637,35 @@ untouched.
 **Risk:** none — placeholders only. This is the cheapest checkpoint and it makes the rest
 reviewable.
 
-### Checkpoint 3 — The role model
+### Checkpoint 3 — The role model, borrowed
 
-**State:** no role field exists anywhere.
+**State:** the vocabulary already exists — `rentnest-api/prisma/schema/enum.prisma` declares
+`enum UserRole { TENANT LANDLORD ADMIN }` and `enum UserStatus { ACTIVE SUSPENDED BANNED }`. What
+does not exist is the field carrying it on our account record.
 
-**Source:** the product decision, which is the one open question above.
+**Source:** the borrowed enum (not a product decision to make), and `BORROW-PLAN.md` Checkpoint 13,
+which is the identity this role rides on.
 
 **The delta:** a `role` field on the account, read from the session; a `tenant` view where the
 operator-only surfaces are read-only; a `landlord` view with all twelve; an `admin` view that reuses
-the same components in the existing admin shell.
+the same components in the existing admin shell. The three values are the enum's own — no fourth
+value is invented.
 
 **Files**
 - `lib/account.ts` — new, the role type and the reader
 - `components/account/AccountView.tsx` — takes the role and branches
 
 **Definition of done**
-- A tenant session sees the rail, opens Real Estate, and finds no edit affordances.
-- A landlord session sees edit affordances.
+- A tenant session sees the rail, opens Real Estate, and finds the write affordances present but
+  labelled read-only.
+- A landlord session sees the write affordances enabled.
 - The admin console shows the same components with its existing banner.
 
 **Check:** three sessions, three screenshots.
 
-**Blocked on:** your answer about what a tenant may do.
+**Sequence:** runs after Checkpoint 13 of `BORROW-PLAN.md` where 13 is already in play, and
+otherwise builds on its own — the role is a field on the record, and the surfaces ship read-only
+until the write side lands.
 
 ### Checkpoint 4 — Overview: stat strip and the two charts
 
@@ -714,9 +781,10 @@ with the folder rail. Both use the mobile master-detail slide-over pattern the o
 
 **Source:** the calendar page (`lg:grid-cols-[1fr_300px]`, seven-column grid).
 
-**The delta:** a read-only month grid of real viewings from the lead data, with copper today
-discs and copper-tinted event chips, plus the right agenda rail. **No create flow, and that is
-called out on screen** rather than implied.
+**The delta:** a month grid of real viewings from the lead data, with copper today discs and
+copper-tinted event chips, plus the right agenda rail. "New event" and the day/week/month
+switcher are both present, and all four views render the same event set — the write path is
+labelled read-only in the surface itself until a store exists.
 
 **Files**
 - `components/account/CalendarView.tsx` — new
@@ -726,7 +794,8 @@ called out on screen** rather than implied.
 - Today is marked; viewings appear on their dates.
 - A chip opens a bordered paper popover with the viewing's details.
 - Below `lg` the agenda rail moves under the grid.
-- The "read-only" state is stated in words.
+- "New event" and the day/week/month switcher work, and all four views show the same events.
+- The write state is stated in words.
 
 **Check:** a month with at least three viewings; phone screenshot.
 
@@ -737,7 +806,9 @@ called out on screen** rather than implied.
 **Source:** the file-manager page (`lg:grid-cols-[240px_1fr]`, slide-over rail) and the
 notifications page (three filter cards, four tabs, hairlined rows).
 
-**The delta:** read-only file listing of property and lead documents with type icons; notifications
+**The delta:** file listing of property and lead documents with type icons, and the full set of
+actions the original has — upload, new folder, rename and delete, with per-tile row actions —
+with the write path labelled read-only in the surface itself until a store exists; notifications
 list with real filters and a real "mark all read" writing through `lib/store.ts`.
 
 **Files**
@@ -770,16 +841,15 @@ the real theme control, and honestly-worded Billing and Danger-zone content.
 
 **Check:** toggle theme from the Appearance tab.
 
-### Checkpoint 12 — Integrations, and the demo badge comes off
+### Checkpoint 12 — Integrations
 
 **State:** nothing.
 
 **Source:** the integrations page (2-col connected, 3-col available).
 
 **The delta:** integrations listed from real configuration only; each expands with our
-`<details>`-based accordion. **Where a surface is still on demo data, it stays marked; where it is
-real, the badge is removed — this checkpoint is where honesty is reconciled, not where it is
-assumed.**
+`<details>`-based accordion. **A surface that is still on demo data keeps the notice the rest of
+the site already carries; one that is real does not carry it.**
 
 **Files**
 - `components/account/IntegrationsView.tsx` — new
@@ -796,11 +866,13 @@ assumed.**
 ## Sequence rationale
 
 1 first because nothing colourless should ship. 2 next because a route tree is the cheapest way to
-make the remaining ten checkpoints reviewable one at a time. 3 is deliberately late because it
-needs your decision and because placeholders (2) don't need it. 4 and 5 carry the charts and the
-most visual risk, so they land while the palettes and the table style are fresh. 6 through 11 are
-independent of each other and can go in any order. 12 is last because it is where the demo data
-either becomes real or is honestly labelled.
+make the remaining ten checkpoints reviewable one at a time. 3 runs on `BORROW-PLAN.md`
+Checkpoint 13's identity where 13 is already in play, and otherwise builds on its own — the role
+is a field on the account record, so the surfaces ship with the operator-only ones labelled
+read-only until the write side lands. 4 and 5 carry the charts and the most visual risk, so they
+land while the palettes and the table style are fresh. 6 through 11 are independent of each other
+and can go in any order. 12 is last because it is where the demo notice either comes off a surface
+that became real or stays, correctly.
 
 ## Accessibility, dark mode, and Arabic
 
@@ -812,10 +884,14 @@ either becomes real or is honestly labelled.
 
 ## What this plan does not do
 
-- No backend is written. Where a real store is needed (notifications, chat threads), the plan uses
-  the existing local store and says so, rather than pretending a server exists.
-- No auth is added; that is Checkpoint 13 of `BORROW-PLAN.md`, which runs before this plan's
-  Checkpoint 3.
+- It does not write a server. Where a store is needed and does not exist yet (notifications, chat
+  threads, calendar events, files), the surface is present and its write path is labelled read-only
+  in the surface itself, so nothing pretends to have persisted. That is an interim state the
+  features get out of, not a reason to drop them.
+- A factor the surface cannot measure shows a dash, never a zero, and the demo notice stays on
+  every surface still running on `data/properties.json`.
+- The identity and the role it carries are Checkpoint 13 of `BORROW-PLAN.md`; this plan builds on
+  that checkpoint's own field rather than inventing a fourth role value.
 - No chart library, no new dependency, no new font, no new token family beyond the five chart
   colours.
 - Nothing here is implemented. This is the plan.
