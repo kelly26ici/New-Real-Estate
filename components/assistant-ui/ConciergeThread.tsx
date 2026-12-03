@@ -68,7 +68,7 @@ function useConciergeCopy() {
  * function would re-register on every parent render.
  */
 export function ConciergeDataRenderers() {
-  useAssistantDataUI({ name: FILTERS_DATA, render: conciergeFiltersRender });
+  useAssistantDataUI({ name: FILTERS_DATA, render: ConciergeFiltersRender });
   return null;
 }
 
@@ -81,7 +81,7 @@ export function ConciergeDataRenderers() {
  * either a turn with no matches or a stream that broke its contract, and both
  * collapse to the same honest output: no card block.
  */
-const conciergeCardsRender: ToolCallMessagePartComponent = (props) => {
+const ConciergeCardsRender: ToolCallMessagePartComponent = (props) => {
   const items = Array.isArray(props.result) ? props.result : [];
   if (items.length === 0) return null;
   return <ConciergeCards cards={items as readonly ConciergeCard[]} />;
@@ -101,7 +101,7 @@ const conciergeCardsRender: ToolCallMessagePartComponent = (props) => {
  * so a missing query here is a stream that broke its contract, not a turn that
  * matched nothing.
  */
-const conciergeFiltersRender: DataMessagePartComponent<{ query?: string }> = (
+const ConciergeFiltersRender: DataMessagePartComponent<{ query?: string }> = (
   props,
 ) => {
   const { href } = useApp();
@@ -141,7 +141,7 @@ export function ConciergeThread() {
   return (
     <Thread
       components={{
-        ToolFallback: conciergeCardsRender,
+        ToolFallback: ConciergeCardsRender,
         Welcome: ConciergeWelcome,
       }}
     />
