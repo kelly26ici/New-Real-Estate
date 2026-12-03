@@ -1,9 +1,43 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { Command } from "lucide-react";
 import type { PaletteAction } from "./Palette";
 import type { Dict } from "@/lib/i18n";
+
+const TICK_MS = 1000;
+
+/**
+ * The system clock, exposed as an external store.
+ *
+ * It is module-level rather than per-component because there is one clock on
+ * this machine: one interval serves every OpsBar that subscribes, instead of
+ * each instance starting its own.
+ */
+let current: Date | null = null;
+
+function subscribe(onStoreChange: () => void) {
+  const tick = () => {
+    current = new Date();
+    onStoreChange();
+  };
+  tick();
+  const timer = window.setInterval(tick, TICK_MS);
+  return () => window.clearInterval(timer);
+}
+
+/**
+ * One `Date` per tick, so consecutive calls return the same reference. A fresh
+ * `Date` on every call would fail `getSnapshot`'s stability contract and put
+ * React into an endless re-render loop.
+ */
+function getSnapshot() {
+  return current;
+}
+
+function getServerSnapshot() {
+  return null;
+}
 
 /**
  * The ops bar: a clock that ticks, a button per console action, and the
@@ -18,15 +52,7 @@ export function OpsBar({ t, actions, onOpenPalette }: {
   actions: PaletteAction[];
   onOpenPalette: () => void;
 }) {
-  const [now, setNow] = useState<Date | null>(null);
-
-  // Client-only: a timestamp rendered during the render pass would make the
-  // server and client HTML differ. It starts null and fills in after mount.
-  useEffect(() => {
-    setNow(new Date());
-    const timer = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const now = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-4 border border-line bg-surface px-4 py-3">
