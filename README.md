@@ -13,9 +13,9 @@
 [![Playwright](https://img.shields.io/badge/Playwright-1.63-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
 <br />
 [![CI](https://github.com/Eslamraafat1/New-Real-Estate/actions/workflows/e2e.yml/badge.svg)](https://github.com/Eslamraafat1/New-Real-Estate/actions/workflows/e2e.yml)
-[![Deployed on Vercel](https://img.shields.io/badge/Deployed_on-Vercel-000000?logo=vercel&logoColor=white)](https://new-real-estate-jade.vercel.app)
+[![Deployed on Vercel](https://img.shields.io/badge/Deployed_on-Vercel-000000?logo=vercel&logoColor=white)](https://lavenderhomes.vercel.app)
 
-[**Live Demo**](https://new-real-estate-jade.vercel.app) · [**Portfolio**](https://new-portfolio-ashy-xi.vercel.app) · [**LinkedIn**](https://www.linkedin.com/in/eslamraafat-dev/)
+[**Live Demo**](https://lavenderhomes.vercel.app) · [**Portfolio**](https://new-portfolio-ashy-xi.vercel.app) · [**LinkedIn**](https://www.linkedin.com/in/eslamraafat-dev/)
 
 </div>
 
@@ -189,7 +189,7 @@ The app runs out of the box on bundled demo data. Copy [`.env.example`](.env.exa
 
 | Variable | Scope | Purpose |
 | --- | --- | --- |
-| `NEXT_PUBLIC_SITE_URL` | public | Canonical origin for metadata, sitemap and robots (falls back to `VERCEL_PROJECT_PRODUCTION_URL`, then `https://new-real-estate-jade.vercel.app`) |
+| `NEXT_PUBLIC_SITE_URL` | public | Canonical origin for metadata, sitemap and robots (falls back to `VERCEL_PROJECT_PRODUCTION_URL`, then `https://lavenderhomes.vercel.app`) |
 | `DATA_SOURCE` | server | `demo` (default) or `remote` |
 | `BACKEND_API_URL` | server | Base URL of a real API when `DATA_SOURCE=remote` |
 | `BACKEND_API_KEY` | server | Bearer token for the remote API (never exposed to the browser) |
@@ -201,7 +201,7 @@ The app runs out of the box on bundled demo data. Copy [`.env.example`](.env.exa
 
 ## Deployment
 
-Deployed on **Vercel** at **https://new-real-estate-jade.vercel.app**. Import the repository in Vercel (framework preset: Next.js). No environment variables are required: the site URL is taken from Vercel's production domain automatically. Set `NEXT_PUBLIC_SITE_URL` only when serving from a custom domain.
+Deployed on **Vercel** at **https://lavenderhomes.vercel.app**. Import the repository in Vercel (framework preset: Next.js). No environment variables are required: the site URL is taken from Vercel's production domain automatically. Set `NEXT_PUBLIC_SITE_URL` only when serving from a custom domain.
 
 ## Documentation
 
