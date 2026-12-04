@@ -39,6 +39,6 @@ export default {
   projects: live,
   use: {
     ...base.use,
-    baseURL: process.env.BASE_URL || 'https://new-real-estate-jade.vercel.app',
+    baseURL: process.env.BASE_URL || 'https://lavenderhomes.vercel.app',
   },
 };
