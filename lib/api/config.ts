@@ -3,7 +3,7 @@
  * only NEXT_PUBLIC_* values are visible in the browser.
  */
 /** Real production deployment — used when no env var provides the site URL. */
-export const PRODUCTION_SITE_URL = "https://new-real-estate-jade.vercel.app";
+export const PRODUCTION_SITE_URL = "https://lavenderhomes.vercel.app";
 
 /**
  * Absolute origin used for canonical/hreflang/sitemap/robots/OG URLs.
