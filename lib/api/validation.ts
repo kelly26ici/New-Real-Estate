@@ -1,4 +1,4 @@
-import type { InquiryInput, ValuationRequestInput, ViewingRequestInput } from "./types";
+import type { InquiryInput, InquiryKind, ValuationRequestInput, ViewingRequestInput } from "./types";
 import { PROPERTY_TYPES } from "./types";
 
 /**
@@ -29,6 +29,34 @@ export function validateInquiry(i: Partial<InquiryInput>): FieldErrors<InquiryIn
   else if (text(i.message).length < 10) e.message = "short";
   if (!["contact", "agent", "details", "seller", "landlord"].includes(String(i.kind))) e.kind = "invalid";
   return e as FieldErrors<InquiryInput>;
+}
+
+/**
+ * The typed value the validators already describe, parsed from unknown JSON.
+ *
+ * The route's job is to accept a request body, decide whether it is an inquiry,
+ * and pass the accepted value on. Every check above describes that decision, so
+ * the body is parsed here once and the result — not the raw JSON — is what the
+ * route hands onward. A cast at the boundary would keep the route from
+ * re-checking a value its own validator just rejected: the compiler cannot
+ * reject `body as InquiryInput` when `body` is `Record<string, unknown>`, so it
+ * stays silent while the route forwards whatever arrived.
+ */
+export function parseInquiryInput(body: unknown): InquiryInput {
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+    throw new Error("inquiry body is not an object");
+  }
+  const raw = body as Record<string, unknown>;
+  return {
+    kind: raw.kind as InquiryKind,
+    name: typeof raw.name === "string" ? raw.name : "",
+    email: typeof raw.email === "string" ? raw.email : "",
+    ...(typeof raw.phone === "string" ? { phone: raw.phone } : {}),
+    message: typeof raw.message === "string" ? raw.message : "",
+    ...(typeof raw.propertyId === "string" ? { propertyId: raw.propertyId } : {}),
+    ...(typeof raw.agentId === "string" ? { agentId: raw.agentId } : {}),
+    consent: raw.consent === true,
+  };
 }
 
 export function validateViewing(i: Partial<ViewingRequestInput>, today = new Date()): FieldErrors<ViewingRequestInput> {
