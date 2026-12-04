@@ -312,6 +312,7 @@ export const savedNs = {
   delete: "Delete",
   savedOn: "Saved {date}",
   alertsNote: "Email alerts are not available in demo mode.",
+  notPersisted: "This could not be saved — storage is unavailable, so nothing was kept.",
 };
 
 export const footer = {

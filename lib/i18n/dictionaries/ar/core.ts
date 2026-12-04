@@ -313,6 +313,7 @@ export const savedNs: typeof En.savedNs = {
   delete: "حذف",
   savedOn: "حُفظ في {date}",
   alertsNote: "تنبيهات البريد غير متاحة في الوضع التجريبي.",
+  notPersisted: "لم يُحفظ هذا — التخزين غير متاح، لذلك لم يُحتفظ بأي شيء.",
 };
 
 export const footer: typeof En.footer = {

@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { dirOf, href as hrefFor, type Locale } from "@/lib/i18n/config";
 import type { Dict } from "@/lib/i18n";
 import { ExtraDictContext } from "./DictScope";
-import { compareStore, favoritesStore, searchesStore, themeStore, type SavedSearch } from "@/lib/store";
+import { compareStore, favoritesStore, searchesStore, themeStore, PersistedWriteError, type SavedSearch } from "@/lib/store";
 
 type ThemePref = "light" | "dark" | "system";
 
@@ -63,6 +63,23 @@ export function AppProvider({ lang, dict, children }: { lang: Locale; dict: Dict
     timer.current = setTimeout(() => setToastMsg(null), 2600);
   }, []);
 
+  /**
+   * Write to one of the persisted stores, and say so when the write does not land.
+   *
+   * Every write goes through here because every write has the same failure and the
+   * same consequence: storage refuses it, the value is not kept, and the visitor
+   * must not be shown a success. A non-storage error is a bug and is re-thrown —
+   * this callback reports one specific, expected refusal, not every failure.
+   */
+  const persist = useCallback((write: () => void) => {
+    try {
+      write();
+    } catch (cause) {
+      if (!(cause instanceof PersistedWriteError)) throw cause;
+      toast(dict.saved.notPersisted);
+    }
+  }, [toast, dict]);
+
   const setTheme = useCallback((next: "light" | "dark", origin?: { x: number; y: number }) => {
     const root = document.documentElement;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -79,34 +96,49 @@ export function AppProvider({ lang, dict, children }: { lang: Locale; dict: Dict
       if (next === "dark") document.body.appendChild(veil);
       window.setTimeout(() => { root.classList.remove("theme-fade"); veil.remove(); }, 1150);
     }
-    themeStore.set(next);
-  }, []);
+    try {
+      themeStore.set(next);
+    } catch (cause) {
+      if (!(cause instanceof PersistedWriteError)) throw cause;
+      toast(dict.saved.notPersisted);
+    }
+  }, [toast, dict]);
 
   const toggleFavorite = useCallback((id: string) => {
     const has = favoritesStore.get().includes(id);
-    favoritesStore.set((f) => (has ? f.filter((x) => x !== id) : [...f, id]));
+    persist(() => favoritesStore.set((f) => (has ? f.filter((x) => x !== id) : [...f, id])));
+    // After a refused write the store still holds the previous value, so this
+    // reads it rather than reporting an add or a removal that never happened.
+    if (favoritesStore.get().includes(id) === has) return;
     toast(has ? dict.common.save + " ✕" : dict.common.saved + " ✓");
-  }, [toast, dict]);
+  }, [persist, toast, dict]);
 
   const toggleCompare = useCallback((id: string) => {
     const cur = compareStore.get();
-    if (cur.includes(id)) compareStore.set(cur.filter((x) => x !== id));
-    else if (cur.length >= 3) toast(dict.compare.limit);
-    else compareStore.set([...cur, id]);
-  }, [toast, dict]);
+    if (cur.includes(id)) {
+      persist(() => compareStore.set(cur.filter((x) => x !== id)));
+      return;
+    }
+    if (cur.length >= 3) {
+      toast(dict.compare.limit);
+      return;
+    }
+    persist(() => compareStore.set([...cur, id]));
+  }, [persist, toast, dict]);
 
   const value = useMemo<AppCtx>(() => ({
     lang, dir: dirOf(lang), t: dict,
     href: (p = "/") => hrefFor(lang, p),
     themePref, theme, setTheme,
     favorites, isFavorite: (id) => favorites.includes(id), toggleFavorite,
-    compare, inCompare: (id) => compare.includes(id), toggleCompare, clearCompare: () => compareStore.set([]),
+    compare, inCompare: (id) => compare.includes(id), toggleCompare,
+    clearCompare: () => persist(() => compareStore.set([])),
     searches,
     saveSearch: (name, query, purpose) =>
-      searchesStore.set((s) => [{ id: `s-${Date.now()}`, name, query, purpose, createdAt: new Date().toISOString() }, ...s]),
-    deleteSearch: (id) => searchesStore.set((s) => s.filter((x) => x.id !== id)),
+      persist(() => searchesStore.set((s) => [{ id: `s-${Date.now()}`, name, query, purpose, createdAt: new Date().toISOString() }, ...s])),
+    deleteSearch: (id) => persist(() => searchesStore.set((s) => s.filter((x) => x.id !== id))),
     toast,
-  }), [lang, dict, themePref, theme, setTheme, favorites, toggleFavorite, compare, toggleCompare, searches, toast]);
+  }), [lang, dict, themePref, theme, setTheme, favorites, toggleFavorite, compare, toggleCompare, searches, toast, persist]);
 
   return (
     <Ctx.Provider value={value}>
